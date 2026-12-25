@@ -47,7 +47,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
   <option value="50,100">後半（另一台掃前半）</option><option value="c">自訂</option></select>
   <span id="custom" hidden><input id="from" type="number" value="0" min="0" max="100" style="width:80px">% 到
   <input id="to" type="number" value="100" min="0" max="100" style="width:80px">%</span></div>
- <div class="row"><label><input type="checkbox" id="fast" checked> 先試快速模式，起始位置</label>
+ <div class="row"><label><input type="checkbox" id="fast" checked> 先試快速模式（先掃過去種子集中的區段），起始位置</label>
   <input id="at" type="number" value="4672" style="width:100px"><span class="mut">沒找到會自動改查完整範圍</span></div>
  <div class="row">完整範圍 <input id="window" type="number" value="6500" style="width:100px">
   <label><input type="checkbox" id="gpu" checked> 使用 GPU（目前僅 Mac）</label></div>
@@ -148,7 +148,7 @@ $("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="�
 
 const hm=s=>s==null?"計算中":s>3600?`${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分`:`${Math.max(1,Math.round(s/60))} 分鐘`;
 async function poll(){try{const s=await api("state");const t=$("#status"),b=$("#bar");
-  if(s.status==="running"){b.value=s.percent;t.textContent=`${s.phase==="fast"?"快速模式":"完整搜尋"} ${s.percent}%，最多再 ${hm(s.eta)}`;
+  if(s.status==="running"){b.value=s.percent;t.textContent=`${{hot:"優先區段",fast:"快速模式",full:"完整搜尋"}[s.phase]} ${s.percent}%，最多再 ${hm(s.eta)}`;
     $("#engines").replaceChildren(...s.engines.map(e=>el("div",{textContent:e.name+"："+e.line})))}
   else{const text={idle:"尚未開始",building:"準備中（第一次要編譯）…",paused:"已暫停，再按開始會接續",notfound:"這一段掃完沒有找到，請檢查輸入的順序、內容和新舊池",
       error:"發生錯誤："+s.message,found:`找到了！種子 ${s.seed}，抽完後在位置 ${s.after}`}[s.status];

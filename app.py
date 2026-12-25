@@ -9,7 +9,7 @@ CORE, BIN, USER, WORK = ROOT / "core", ROOT / "bin", ROOT / "user", ROOT / "work
 BATCHES, TARGETS, HISTORY = USER / "批次", USER / "目標.txt", USER / "紀錄.json"
 WINDOWS, MAC = os.name == "nt", platform.system() == "Darwin"
 SPACE = 1 << 32
-GPU_SHARE = 0.77          # M3 實測 GPU 約為 CPU 的 3.4 倍
+GPU_SHARE = {"hot": 0.5, "fast": 0.5, "full": 0.77}   # M3 實測：快速模式兩者相近，完整掃描 GPU 約 3.4 倍
 COLORS = ["紅", "藍", "黃", "綠"]
 NAMES = [l.strip() for l in (ROOT / "data" / "詞條清單.txt").read_text("utf-8").splitlines() if l.strip()]
 NAMES = list(dict.fromkeys(NAMES))
@@ -122,6 +122,31 @@ def history():
         return []
 
 
+def hot_zone():
+    """過去找到的種子若集中在一小段，回傳前後各多 3% 的範圍，優先掃描。"""
+    seeds = {int(h["seed"], 16) for h in history()}
+    if len(seeds) < 3:
+        return None
+    lo, hi = min(seeds), max(seeds)
+    if hi - lo > SPACE * 0.15:
+        return None
+    return max(0, lo - SPACE * 3 // 100), min(SPACE, hi + SPACE * 3 // 100)
+
+
+def phase_ranges(cfg):
+    """各階段要掃的範圍；fast 會跳過 hot 已掃過的部分。"""
+    a, b = cfg["from"], cfg["to"]
+    out = {"full": [[a, b]]}
+    if cfg["fast"]:
+        out["fast"] = [[a, b]]
+        z = hot_zone()
+        if z and max(a, z[0]) < min(b, z[1]):
+            lo, hi = max(a, z[0]), min(b, z[1])
+            out["hot"] = [[lo, hi]]
+            out["fast"] = [r for r in ([a, lo], [hi, b]) if r[0] < r[1]]
+    return {p: out[p] for p in ("hot", "fast", "full") if out.get(p)}
+
+
 def work_dir(batch):
     d = WORK / safe_name(batch).encode("utf-8").hex()[:60]
     d.mkdir(parents=True, exist_ok=True)
@@ -217,14 +242,15 @@ class Scan:
             d = work_dir(cfg["batch"])
             text = batch_text(data["pool"], data["relics"])
             (d / "input.txt").write_text(text, "utf-8")
-            key = json.dumps([text, cfg["from"], cfg["to"], cfg["fast"], cfg["at"], cfg["window"]], ensure_ascii=False)
+            plan_ = phase_ranges(cfg)
+            key = json.dumps([text, plan_, cfg["at"], cfg["window"]], ensure_ascii=False)
             state_file = d / "state.json"
             try:
                 saved = json.loads(state_file.read_text("utf-8"))
                 assert saved["key"] == key
             except (OSError, ValueError, KeyError, AssertionError):
                 saved = None
-            phases = (["fast"] if cfg["fast"] else []) + ["full"]
+            phases = list(plan_)
             first = phases.index(saved["phase"]) if saved else 0
             if MAC:
                 subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
@@ -233,9 +259,10 @@ class Scan:
                 ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
             es = [Engine(n, e, d) for n, e in sorted(exes.items(), reverse=True)]   # GPU 在前
             for phase in phases[first:]:
-                extra = ["--at", str(cfg["at"])] if phase == "fast" else ["--window", str(cfg["window"])]
-                pending = saved["ranges"] if saved and saved["phase"] == phase else [[cfg["from"], cfg["to"]]]
-                found = self.run_phase(phase, es, [list(r) for r in pending], extra, cfg, state_file, key)
+                extra = ["--at", str(cfg["at"])] if phase != "full" else ["--window", str(cfg["window"])]
+                pending = saved["ranges"] if saved and saved["phase"] == phase else plan_[phase]
+                found = self.run_phase(phase, es, [list(r) for r in pending], extra, cfg, state_file, key,
+                                       sum(y - x for x, y in plan_[phase]))
                 if found or self.quit.is_set():
                     break
             if found:
@@ -256,11 +283,11 @@ class Scan:
             for e in es:
                 e.stop()
 
-    def run_phase(self, phase, es, pending, extra, cfg, state_file, key):
-        total, t0, left0, saved_at = cfg["to"] - cfg["from"], time.time(), None, 0
+    def run_phase(self, phase, es, pending, extra, cfg, state_file, key, total):
+        gshare, t0, left0, saved_at = GPU_SHARE[phase], time.time(), None, 0
         if len(pending) == 1 and len([e for e in es if not e.dead]) == 2:
             a, b = pending[0]
-            mid = a + int((b - a) * GPU_SHARE)
+            mid = a + int((b - a) * gshare)
             pending = [[a, mid], [mid, b]]
         while True:
             alive = [e for e in es if not e.dead]
@@ -286,7 +313,7 @@ class Scan:
                     x = busy[0]
                     x.stop()
                     a, b = x.pos, x.end
-                    share = GPU_SHARE if x.name == "GPU" else 1 - GPU_SHARE
+                    share = gshare if x.name == "GPU" else 1 - gshare
                     mid = a + int((b - a) * share)
                     x.start([a, mid], extra)
                     pending.append([mid, b])

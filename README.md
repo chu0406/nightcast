@@ -19,7 +19,8 @@
 資料夾內已是 git repo。修改後：`git add -A && git commit -m "說明"`。
 
 ## 狀態
-- 4672 只根據兩次紀錄，不保證固定。
+- 4672 是同一個存檔重開四次的結果；換存檔或倉庫內容改變後可能不同。
+- 過去的種子集中在 75%～80%，程式會依「紀錄」自動先掃那一段。
 - Windows 版目前只用 CPU；NVIDIA GPU 版尚未製作。
 - 只支援收藏家看板的三詞條大型原石。
 - 詞條權重資料來自 ip1259/Elden-Ring-Nightreign-Legal-Relic-Generator（v1.03.2+DLC）；原理參考 Smiunion/Omnitreign。公開發布前請先確認授權並註明出處。
