@@ -369,41 +369,52 @@ def relic(row):
 
 
 def plan(cur, target):
-    """已驗證：R1/L1 每下 141；每顆大原石 4；買完關掉結果畫面 141。回傳 (按鍵次數, 途中購買顆數)。"""
+    """已驗證：R1/L1 每下 141；每顆大原石 4；買完關掉結果畫面 141。
+    看板有 4 頁，翻頁數必須是偶數才能回到有原石的同一頁。
+    回傳 (翻頁次數, 每批購買顆數)；到不了回傳 None。"""
     dist = target - cur
     if dist < 0:
         return None
     m0 = dist * pow(4, -1, 141) % 141
     for m in (m0, m0 + 141, m0 + 282):
         rest = dist - 4 * m
-        if rest >= 0:
-            presses = rest // 141 - math.ceil(m / 10)
-            if presses >= 0:
-                return presses, m
+        if rest < 0:
+            break
+        batches = math.ceil(m / 10)
+        flips = rest // 141 - batches
+        if flips % 2:                                            # 多分一批，湊成偶數
+            batches, flips = batches + 1, flips - 1
+        if flips >= 0 and batches <= m:
+            sizes = [m // batches + (k < m % batches) for k in range(batches)] if batches else []
+            return flips, sizes
     return None
 
 
 def route(seed, cur, target, pool):
     p = plan(cur, target)
     if p is None:
-        raise ValueError("這個目標太近或已經過了，用上面三種動作到不了，請選下一個")
-    presses, m = p
-    sizes = ([m % 10] if m % 10 else []) + [10] * (m // 10)
-    pos, steps, marks = cur, [], []
-    if presses:
-        steps.append({"type": "press", "count": presses})
-        pos += presses * 141
-    for n in sizes:
-        steps.append({"type": "buy", "count": n})
-        marks.append([pos + 4 * i for i in range(min(n, 2))])
-        pos += 4 * n + 141
+        raise ValueError("這個目標太近或已經過了，照這些動作到不了，請選下一個")
+    flips, sizes = p
+    # 長路線拆成幾段，中間用購買來核對；最後一次翻頁之後一定留一批核對
+    parts = max(1, min(len(sizes), math.ceil(flips / 200)))
+    chunk = flips // parts // 4 * 4
+    presses = [chunk] * (parts - 1) + [flips - chunk * (parts - 1)]
+    pos, steps = cur, []
+    for k in range(max(len(sizes), parts)):
+        if k < parts and presses[k]:
+            steps.append({"type": "press", "count": presses[k]})
+            pos += presses[k] * 141
+        if k < len(sizes):
+            steps.append({"type": "buy", "count": sizes[k], "at": [pos + 4 * i for i in range(min(sizes[k], 2))]})
+            pos += 4 * sizes[k] + 141
     assert pos == target
-    rows = query(["--dump", seed, 1 if pool == "舊" else 0] + [x for k in marks for x in k] + [target])
+    steps.append({"type": "final", "count": 1, "at": [target]})
+    rows = query(["--dump", seed, 1 if pool == "舊" else 0] + [x for s in steps for x in s.get("at", [])])
     shown = {int(r[2]): relic(r) for r in rows}
-    for step, k in zip([s for s in steps if s["type"] == "buy"], marks):
-        step["expect"] = [shown[x] for x in k]
-    steps.append({"type": "final", "count": 1, "expect": [shown[target]]})
-    return {"steps": steps, "pool": pool, "relics": m + 1, "cost": (m + 1) * 5}
+    for s in steps:
+        s["expect"] = [shown[x] for x in s.pop("at", [])]
+    n = sum(sizes) + 1
+    return {"steps": steps, "pool": pool, "relics": n, "cost": n * 5}
 
 
 # ---------------------------------------------------------------- HTTP
@@ -433,7 +444,10 @@ def api(path, q):
         SCAN.stop()
         return {}
     if path == "hits":
-        rows = query(["--hits", parse_seed(q["seed"]), int(q["pos"])], max_dist=min(int(q["max"]), 200000))
+        far = int(q["max"])
+        if not 1 <= far <= 1000000:
+            raise ValueError("「往後找」要在 1 到 1,000,000 之間")
+        rows = query(["--hits", parse_seed(q["seed"]), int(q["pos"])], max_dist=far)
         return {"hits": [relic(r) for r in rows if r[0] == "HIT"]}
     if path == "route":
         return route(parse_seed(q["seed"]), int(q["pos"]), int(q["target"]), q["pool"])

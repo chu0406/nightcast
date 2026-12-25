@@ -65,7 +65,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <section id="route">
  <div class="row">種子 <input id="seed" placeholder="0x1234ABCD" style="width:140px">
   目前位置 <input id="pos" type="number" style="width:110px">
-  往後找 <input id="max" type="number" value="20000" style="width:100px">
+  往後找 <input id="max" type="number" value="40000" max="1000000" style="width:100px">
   <button class="go" id="find">找目標</button></div>
  <p class="mut">目前位置指「回到商品列表後」的位置，等於抽完後位置 + 141。</p>
  <div id="hits"></div><div id="steps"></div>
@@ -131,18 +131,21 @@ $("#find").onclick=act(async()=>{$("#steps").replaceChildren();
   const r=await api("hits",{seed:$("#seed").value,pos:+$("#pos").value,max:+$("#max").value});
   if(!r.hits.length){$("#hits").replaceChildren(el("p",{className:"big",textContent:"範圍內沒有任何目標，建議重開遊戲換種子。"}));return}
   $("#hits").replaceChildren(el("table",{},...r.hits.map(h=>el("tr",{},el("td",{textContent:h.pool+"池"}),el("td",{textContent:describe(h)}),
-    el("td",{textContent:"距離 "+(h.pos-+$("#pos").value)}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
+    el("td",{textContent:`距離 ${(h.pos-+$("#pos").value).toLocaleString()}（最多約翻 ${Math.round((h.pos-+$("#pos").value)/141).toLocaleString()} 頁）`}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
 async function showRoute(h){const r=await api("route",{seed:$("#seed").value,pos:+$("#pos").value,target:h.pos,pool:h.pool});
   const steps=r.steps.map((s,i)=>{
-    const title=s.type==="press"?`按 R1／L1 共 ${s.count} 下（R1、L1 各按一次算 2 下）`:s.type==="final"?"買 1 顆 → 目標":`買 ${s.count} 顆，關掉結果畫面回到列表`;
+    const title=s.type==="press"?`翻頁共 ${s.count} 次`:s.type==="final"?"買 1 顆 → 目標":`買 ${s.count} 顆，關掉結果畫面回到列表`;
     const box=el("input",{type:"checkbox"}), d=el("div",{className:"step"},el("label",{className:"big"},box,` 步驟 ${i+1}：${title}`));
     box.onchange=()=>d.classList.toggle("done",box.checked);
+    if(s.type==="press"){const c=Math.floor(s.count/4);
+      d.append(el("div",{textContent:`方法 A：從第 1 頁開始，「長按 R1 到第 4 頁＋點一下 R1 回第 1 頁」做 ${c} 輪${s.count%4?"，再按 R1、L1 各 1 下":""}`}),
+        el("div",{className:"mut",textContent:`方法 B：R1、L1 輪流按，共 ${s.count/2} 組（已驗證）`}))}
     (s.expect||[]).forEach((x,k)=>d.append(el("div",{className:"mut",textContent:(s.type==="final"?"應該抽到：":`核對第 ${k+1} 顆：`)+describe(x)})));
     return d});
   $("#steps").replaceChildren(el("h3",{textContent:`用${r.pool}池大型原石，共 ${r.relics} 顆（約 ${r.cost} 王之證）`}),
     el("p",{className:"mut",textContent:"核對對不上就停下，用下面的「找回目前位置」。途中不要離開看板、賣遺物、出擊或休眠；其他操作是否影響亂數還沒驗證。"}),...steps)}
 $("#locate").onclick=act(async()=>{const r=await api("locate",{seed:$("#seed").value,from:+$("#pos").value,relics:readRows("#lrelics")});
-  $("#located").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.pool}池，抽到時位置 ${f.pos} `,
+  $("#located").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.pool}池，抽到時位置 ${f.pos}（比上面填的位置多 ${f.pos-+$("#pos").value}） `,
     el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next+141}`,onclick:()=>{$("#pos").value=f.next+141;$("#find").click()}}))):[el("p",{textContent:"找不到，請檢查輸入。"})]))});
 $("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="程式已結束，可以關掉這個分頁。"});
 
