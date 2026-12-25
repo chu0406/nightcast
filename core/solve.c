@@ -86,7 +86,8 @@ static R got[64], want[64];
 static int ngot, nwant, pool = 0;
 static uint32_t window_len = 14976;
 static uint32_t max_dist = 20000;
-static long at_pos = -1;  /* >=0: only test this start position */  /* farther than this: not worth flipping by hand */
+static long at_pos = -1;  /* >=0: only test start positions at_pos-at_span .. at_pos+at_span */
+static long at_span = 0;  /* farther than this: not worth flipping by hand */
 
 static void build(Tab *x, const E *t, int n) {
   x->t = t; x->n = n; x->total = 0;
@@ -238,9 +239,9 @@ static void prepare(void) {
 
 static void *scan(void *arg) {
   int id = (int)(intptr_t)arg;
-  uint32_t len = (at_pos >= 0 ? (uint32_t)at_pos : window_len) + 4 * ngot + 8;
+  uint32_t len = (at_pos >= 0 ? (uint32_t)(at_pos + at_span + 1) : window_len) + 4 * ngot + 8;
   uint32_t blocks = len / 624 + 1;
-  uint32_t *a = malloc((size_t)blocks * 624 * 4), *cand = malloc(((size_t)window_len + 1) * 4);
+  uint32_t *a = malloc((size_t)blocks * 624 * 4), *cand = malloc(((size_t)window_len + 2 * at_span + 2) * 4);
   uint32_t color = got[0].color;
   while (!found && !quit) {
     unsigned long long base = atomic_fetch_add(&next_seed, 64);
@@ -251,7 +252,7 @@ static void *scan(void *arg) {
       for (uint32_t b = 0; b < blocks; b++) { gen(&s); memcpy(a + b * 624, s.u, 2496); }
       /* branch-free prefilter: keep offsets whose colour and first effect can match */
       uint32_t ncand = 0;
-      uint32_t lo = at_pos >= 0 ? (uint32_t)at_pos : 0, hi = at_pos >= 0 ? (uint32_t)at_pos + 1 : window_len;
+      uint32_t lo = at_pos > at_span ? (uint32_t)(at_pos - at_span) : 0, hi = at_pos >= 0 ? (uint32_t)(at_pos + at_span + 1) : window_len;
       for (uint32_t o = lo; o < hi; o++) {
         cand[ncand] = o;
         ncand += ((a[o] >> 30) == color) & bucket[a[o + 1] >> 18];
@@ -322,6 +323,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--max") && i + 1 < argc) max_dist = strtoul(argv[++i], 0, 0);
     else if (!strcmp(argv[i], "--to") && i + 1 < argc) range_end = strtoull(argv[++i], 0, 0);
     else if (!strcmp(argv[i], "--at") && i + 1 < argc) at_pos = strtol(argv[++i], 0, 0);
+    else if (!strcmp(argv[i], "--span") && i + 1 < argc) at_span = strtol(argv[++i], 0, 0);
     else if ((!strcmp(argv[i], "--hits") || !strcmp(argv[i], "--dump") || !strcmp(argv[i], "--locate")) && i + 2 < argc) {
       load(file);
       return query(argv[i], strtoul(argv[i + 1], 0, 0), argc - i - 2, argv + i + 2);
@@ -350,7 +352,7 @@ int main(int argc, char **argv) {
   const unsigned char *pb = (const unsigned char *)got;
   for (size_t i = 0; i < ngot * sizeof(R); i++) key = (key ^ pb[i]) * 1099511628211ull;
   key ^= window_len * 31ull + pool;
-  key ^= (start * 1000003ull) ^ (range_end * 7919ull) ^ ((unsigned long long)(at_pos + 1) << 40);
+  key ^= (start * 1000003ull) ^ (range_end * 7919ull) ^ ((unsigned long long)(at_pos + 1) << 40) ^ ((unsigned long long)at_span << 24);
   unsigned long long begin = start;
   unsigned long long k2 = 0, p2 = 0;
   FILE *f = fopen("progress.dat", "r");

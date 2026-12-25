@@ -52,7 +52,7 @@ static void gpu_setup(void) {
 /* run seeds [base, base+count); returns number of candidates, pairs in *hits */
 static uint32_t gpu_run(uint32_t base, uint32_t count, uint32_t window, const uint32_t *color, const uint32_t **hits) {
   @autoreleasepool {
-    Par p = {base, window, color[0], color[1], color[2], at_pos >= 0 && window > (uint32_t)at_pos ? (uint32_t)at_pos : 0};
+    Par p = {base, window, color[0], color[1], color[2], at_pos > at_span ? (uint32_t)(at_pos - at_span) : 0};
     *(uint32_t *)obuf.contents = 0;
     id<MTLCommandBuffer> cb = [queue commandBuffer];
     id<MTLComputeCommandEncoder> e = [cb computeCommandEncoder];
@@ -105,6 +105,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--from") && i + 1 < argc) { start = strtoull(argv[++i], 0, 0); have_start = 1; }
     else if (!strcmp(argv[i], "--to") && i + 1 < argc) range_end = strtoull(argv[++i], 0, 0);
     else if (!strcmp(argv[i], "--at") && i + 1 < argc) at_pos = strtol(argv[++i], 0, 0);
+    else if (!strcmp(argv[i], "--span") && i + 1 < argc) at_span = strtol(argv[++i], 0, 0);
     else file = argv[i];
   }
   if (window_len < 1 || window_len > 100000 || max_dist < 1 || max_dist > 1000000) { puts("--window 或 --max 超出範圍"); return 1; }
@@ -112,7 +113,7 @@ int main(int argc, char **argv) {
   if (ngot < 3) { puts("至少要輸入 3 顆遺物"); return 1; }
   gpu_setup();
   long keep = at_pos; at_pos = -1; self_test(); at_pos = keep;
-  if (at_pos >= 0) window_len = (uint32_t)at_pos + 1;
+  if (at_pos >= 0) window_len = (uint32_t)(at_pos + at_span + 1);
   make_buckets();
   memcpy(bbuf.contents, bk, sizeof bk);
   uint32_t color[3] = {(uint32_t)got[0].color, (uint32_t)got[1].color, (uint32_t)got[2].color};
@@ -121,7 +122,7 @@ int main(int argc, char **argv) {
   const unsigned char *pb = (const unsigned char *)got;
   for (size_t i = 0; i < ngot * sizeof(R); i++) key = (key ^ pb[i]) * 1099511628211ull;
   key ^= window_len * 31ull + pool;
-  key ^= (start * 1000003ull) ^ (range_end * 7919ull) ^ ((unsigned long long)(at_pos + 1) << 40);
+  key ^= (start * 1000003ull) ^ (range_end * 7919ull) ^ ((unsigned long long)(at_pos + 1) << 40) ^ ((unsigned long long)at_span << 24);
   unsigned long long begin = start;
   (void)have_start;
   unsigned long long k2 = 0, p2 = 0;

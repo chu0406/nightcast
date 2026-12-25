@@ -10,6 +10,7 @@ BATCHES, TARGETS, HISTORY = USER / "批次", USER / "目標.txt", USER / "紀錄
 WINDOWS, MAC = os.name == "nt", platform.system() == "Darwin"
 SPACE = 1 << 32
 GPU_SHARE = {"hot": 0.5, "fast": 0.5, "full": 0.77}   # M3 實測：快速模式兩者相近，完整掃描 GPU 約 3.4 倍
+SPAN = 100                # 快速模式：起始位置前後各查幾格（起點會隨存檔、裝備小幅變動）
 COLORS = ["紅", "藍", "黃", "綠"]
 NAMES = [l.strip() for l in (ROOT / "data" / "詞條清單.txt").read_text("utf-8").splitlines() if l.strip()]
 NAMES = list(dict.fromkeys(NAMES))
@@ -243,7 +244,7 @@ class Scan:
             text = batch_text(data["pool"], data["relics"])
             (d / "input.txt").write_text(text, "utf-8")
             plan_ = phase_ranges(cfg)
-            key = json.dumps([text, plan_, cfg["at"], cfg["window"]], ensure_ascii=False)
+            key = json.dumps([text, plan_, cfg["at"], SPAN, cfg["window"]], ensure_ascii=False)
             state_file = d / "state.json"
             try:
                 saved = json.loads(state_file.read_text("utf-8"))
@@ -259,7 +260,7 @@ class Scan:
                 ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
             es = [Engine(n, e, d) for n, e in sorted(exes.items(), reverse=True)]   # GPU 在前
             for phase in phases[first:]:
-                extra = ["--at", str(cfg["at"])] if phase != "full" else ["--window", str(cfg["window"])]
+                extra = ["--at", str(cfg["at"]), "--span", str(SPAN)] if phase != "full" else ["--window", str(cfg["window"])]
                 pending = saved["ranges"] if saved and saved["phase"] == phase else plan_[phase]
                 found = self.run_phase(phase, es, [list(r) for r in pending], extra, cfg, state_file, key,
                                        sum(y - x for x, y in plan_[phase]))

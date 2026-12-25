@@ -47,7 +47,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
   <option value="50,100">後半（另一台掃前半）</option><option value="c">自訂</option></select>
   <span id="custom" hidden><input id="from" type="number" value="0" min="0" max="100" style="width:80px">% 到
   <input id="to" type="number" value="100" min="0" max="100" style="width:80px">%</span></div>
- <div class="row"><label><input type="checkbox" id="fast" checked> 先試快速模式（先掃過去種子集中的區段），起始位置</label>
+ <div class="row"><label><input type="checkbox" id="fast" checked> 先試快速模式，起始位置附近（前後 100 格）</label>
   <input id="at" type="number" value="4672" style="width:100px"><span class="mut">沒找到會自動改查完整範圍</span></div>
  <div class="row">完整範圍 <input id="window" type="number" value="6500" style="width:100px">
   <label><input type="checkbox" id="gpu" checked> 使用 GPU（目前僅 Mac）</label></div>
