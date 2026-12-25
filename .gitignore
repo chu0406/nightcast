@@ -1,0 +1,5 @@
+bin/solve
+bin/solve_gpu
+bin/*.pdb
+work/
+__pycache__/

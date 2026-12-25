@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>黑夜君臨 遺物種子工具</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--fg:#1f2126;--mut:#6b6f78;--line:#dddbd5;--acc:#3b5bdb}
+@media (prefers-color-scheme:dark){:root{--bg:#17181c;--card:#212329;--fg:#e8e8ea;--mut:#9a9ea8;--line:#363942;--acc:#748ffc}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+button{cursor:pointer}button.on,button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+section{display:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}section.on{display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.relic{display:grid;grid-template-columns:28px 70px 1fr 1fr 1fr;gap:6px;margin:5px 0;align-items:center}
+.target{display:grid;grid-template-columns:1fr 1fr 1fr 40px;gap:6px;margin:5px 0}
+@media (max-width:700px){.relic{grid-template-columns:28px 1fr}.relic input{grid-column:2}.target{grid-template-columns:1fr 40px}}
+input.bad{border-color:#e03131}
+progress{width:100%;height:18px}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+.mut{color:var(--mut)}#msg{min-height:24px;color:#e8590c}
+.step{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0}.step.done{opacity:.4}
+.big{font-size:18px;font-weight:600}
+</style>
+<main>
+<nav>
+ <button data-tab="input" class="on">1 輸入遺物</button><button data-tab="scan">2 掃描</button>
+ <button data-tab="targets">3 目標清單</button><button data-tab="route">4 結果與路線</button>
+ <button data-tab="hist">5 紀錄</button><button id="quit" style="margin-left:auto">結束程式</button>
+</nav>
+<div id="msg"></div>
+<datalist id="affixes"></datalist>
+
+<section id="input" class="on">
+ <div class="row">批次名稱 <input id="name" placeholder="第三批"> 原石
+  <select id="pool"><option>新</option><option>舊</option></select>池
+  <button class="go" id="save">儲存成 .txt</button></div>
+ <div class="row">讀取已存的 <select id="batches"></select><button id="load">讀取</button>
+  匯入 .txt <input type="file" id="file" accept=".txt"><button id="clear">清空</button></div>
+ <p class="mut">照抽到的順序輸入。詞條打幾個字就能從下拉選單挑，紅框表示名稱不對。檔案存在 user/批次/。</p>
+ <div id="relics"></div>
+</section>
+
+<section id="scan">
+ <div class="row">批次 <select id="sbatch"></select></div>
+ <div class="row">這台掃哪一段
+  <select id="range"><option value="0,100">全部</option><option value="0,50">前半（另一台掃後半）</option>
+  <option value="50,100">後半（另一台掃前半）</option><option value="c">自訂</option></select>
+  <span id="custom" hidden><input id="from" type="number" value="0" min="0" max="100" style="width:80px">% 到
+  <input id="to" type="number" value="100" min="0" max="100" style="width:80px">%</span></div>
+ <div class="row"><label><input type="checkbox" id="fast" checked> 先試快速模式，起始位置</label>
+  <input id="at" type="number" value="4672" style="width:100px"><span class="mut">沒找到會自動改查完整範圍</span></div>
+ <div class="row">完整範圍 <input id="window" type="number" value="6500" style="width:100px">
+  <label><input type="checkbox" id="gpu" checked> 使用 GPU（目前僅 Mac）</label></div>
+ <div class="row"><button class="go" id="start">開始／繼續</button><button id="stop">暫停</button></div>
+ <progress id="bar" max="100" value="0"></progress>
+ <p id="status" class="big">尚未開始</p><div id="engines" class="mut"></div>
+</section>
+
+<section id="targets">
+ <p class="mut">填 2 或 3 個詞條，顏色不限。改完按儲存；不用重新掃描。</p>
+ <div id="tlist"></div>
+ <div class="row"><button id="tadd">新增一列</button><button class="go" id="tsave">儲存</button></div>
+</section>
+
+<section id="route">
+ <div class="row">種子 <input id="seed" placeholder="0x1234ABCD" style="width:140px">
+  目前位置 <input id="pos" type="number" style="width:110px">
+  往後找 <input id="max" type="number" value="20000" style="width:100px">
+  <button class="go" id="find">找目標</button></div>
+ <p class="mut">目前位置指「回到商品列表後」的位置，等於抽完後位置 + 141。</p>
+ <div id="hits"></div><div id="steps"></div>
+ <details style="margin-top:16px"><summary>按錯了？用剛抽到的遺物找回目前位置</summary>
+  <p class="mut">輸入最近一次抽到的 1 到 3 顆（照順序），從上面的「目前位置」往後找。</p>
+  <div id="lrelics"></div><button id="locate">找位置</button><div id="located"></div></details>
+</section>
+
+<section id="hist"><table id="htable"></table></section>
+</main>
+<script>
+const $=s=>document.querySelector(s), TOKEN="__TOKEN__";
+let NAMES=[], shownStatus="";
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+async function api(path,body={}){
+  const r=await fetch("/api/"+path,{method:"POST",headers:{"X-Token":TOKEN},body:JSON.stringify(body)});
+  const j=await r.json(); if(!r.ok) throw new Error(j.error||"程式沒有回應"); return j;
+}
+const act=fn=>async(...a)=>{$("#msg").textContent="";try{await fn(...a)}catch(e){$("#msg").textContent=e.message}};
+function show(tab){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===tab));
+  document.querySelectorAll("nav [data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab))}
+document.querySelectorAll("nav [data-tab]").forEach(b=>b.onclick=()=>show(b.dataset.tab));
+
+function affix(v=""){const i=el("input",{value:v,placeholder:"詞條"});i.setAttribute("list","affixes");
+  const check=()=>i.classList.toggle("bad",i.value!==""&&!NAMES.includes(i.value));i.oninput=check;check();return i}
+function relicRow(n,r={}){const c=el("select",{},...["","紅","藍","黃","綠"].map(x=>el("option",{textContent:x,value:x})));
+  c.value=r.color||"";const a=r.affixes||[];return el("div",{className:"relic"},el("span",{textContent:n}),c,affix(a[0]),affix(a[1]),affix(a[2]))}
+function fill(box,list,n){$(box).replaceChildren(...Array.from({length:n},(_,i)=>relicRow(i+1,list[i])))}
+const readRows=box=>[...$(box).children].map(d=>({color:d.querySelector("select").value,
+  affixes:[...d.querySelectorAll("input")].map(i=>i.value.trim())})).filter(r=>r.color||r.affixes.some(Boolean));
+function setBatch(d){$("#pool").value=d.pool;fill("#relics",d.relics,Math.max(10,d.relics.length))}
+function options(names,select){for(const s of ["#batches","#sbatch"])$(s).replaceChildren(...names.map(n=>el("option",{textContent:n})));
+  if(select){$("#batches").value=select;$("#sbatch").value=select}else if(names.length){$("#sbatch").value=names.at(-1)}}
+const describe=r=>`${r.color}｜${r.affixes.join("／")}`;
+
+function targetRow(t=[]){const d=el("div",{className:"target"},affix(t[0]),affix(t[1]),affix(t[2]));
+  d.append(el("button",{textContent:"✕",onclick:()=>d.remove()}));return d}
+
+async function init(keep){const d=await api("init");NAMES=d.names;
+  $("#affixes").replaceChildren(...NAMES.map(n=>el("option",{value:n})));
+  options(d.batches,keep);$("#tlist").replaceChildren(...d.targets.map(targetRow));renderHistory(d.history);
+  if(d.history.length&&!$("#seed").value){const h=d.history.at(-1);$("#seed").value=h.seed;$("#pos").value=h.after+141}}
+function renderHistory(list){$("#htable").replaceChildren(el("tr",{},...["時間","批次","種子","第一顆","抽完後",""].map(t=>el("th",{textContent:t}))),
+  ...list.slice().reverse().map(h=>el("tr",{},...[h.time,h.batch,h.seed,h.first,h.after].map(t=>el("td",{textContent:t})),
+   el("td",{},el("button",{textContent:"查目標",onclick:()=>{$("#seed").value=h.seed;$("#pos").value=h.after+141;show("route")}})))))}
+
+$("#save").onclick=act(async()=>{const r=await api("batch/save",{name:$("#name").value,pool:$("#pool").value,relics:readRows("#relics")});
+  await init(r.name);$("#msg").textContent="已存到 user/批次/"+r.name+".txt"});
+$("#load").onclick=act(async()=>{const n=$("#batches").value;setBatch(await api("batch/load",{name:n}));$("#name").value=n});
+$("#file").onchange=act(async e=>{const f=e.target.files[0];if(!f)return;setBatch(await api("batch/parse",{text:await f.text()}));
+  $("#name").value=f.name.replace(/\.txt$/,"");e.target.value=""});
+$("#clear").onclick=()=>{fill("#relics",[],10);$("#name").value=""};
+$("#range").onchange=()=>$("#custom").hidden=$("#range").value!=="c";
+$("#start").onclick=act(async()=>{let [a,b]=$("#range").value==="c"?[$("#from").value,$("#to").value]:$("#range").value.split(",");
+  await api("scan/start",{batch:$("#sbatch").value,from:+a,to:+b,fast:$("#fast").checked,at:+$("#at").value,window:+$("#window").value,gpu:$("#gpu").checked});
+  shownStatus=""});
+$("#stop").onclick=act(()=>api("scan/stop"));
+$("#tadd").onclick=()=>$("#tlist").append(targetRow());
+$("#tsave").onclick=act(async()=>{await api("targets/save",{rows:[...$("#tlist").children].map(d=>[...d.querySelectorAll("input")].map(i=>i.value.trim())).filter(r=>r.some(Boolean))});
+  $("#msg").textContent="目標已儲存"});
+
+$("#find").onclick=act(async()=>{$("#steps").replaceChildren();
+  const r=await api("hits",{seed:$("#seed").value,pos:+$("#pos").value,max:+$("#max").value});
+  if(!r.hits.length){$("#hits").replaceChildren(el("p",{className:"big",textContent:"範圍內沒有任何目標，建議重開遊戲換種子。"}));return}
+  $("#hits").replaceChildren(el("table",{},...r.hits.map(h=>el("tr",{},el("td",{textContent:h.pool+"池"}),el("td",{textContent:describe(h)}),
+    el("td",{textContent:"距離 "+(h.pos-+$("#pos").value)}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
+async function showRoute(h){const r=await api("route",{seed:$("#seed").value,pos:+$("#pos").value,target:h.pos,pool:h.pool});
+  const steps=r.steps.map((s,i)=>{
+    const title=s.type==="press"?`按 R1／L1 共 ${s.count} 下（R1、L1 各按一次算 2 下）`:s.type==="final"?"買 1 顆 → 目標":`買 ${s.count} 顆，關掉結果畫面回到列表`;
+    const box=el("input",{type:"checkbox"}), d=el("div",{className:"step"},el("label",{className:"big"},box,` 步驟 ${i+1}：${title}`));
+    box.onchange=()=>d.classList.toggle("done",box.checked);
+    (s.expect||[]).forEach((x,k)=>d.append(el("div",{className:"mut",textContent:(s.type==="final"?"應該抽到：":`核對第 ${k+1} 顆：`)+describe(x)})));
+    return d});
+  $("#steps").replaceChildren(el("h3",{textContent:`用${r.pool}池大型原石，共 ${r.relics} 顆（約 ${r.cost} 王之證）`}),
+    el("p",{className:"mut",textContent:"核對對不上就停下，用下面的「找回目前位置」。途中不要離開看板、賣遺物、出擊或休眠；其他操作是否影響亂數還沒驗證。"}),...steps)}
+$("#locate").onclick=act(async()=>{const r=await api("locate",{seed:$("#seed").value,from:+$("#pos").value,relics:readRows("#lrelics")});
+  $("#located").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.pool}池，抽到時位置 ${f.pos} `,
+    el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next+141}`,onclick:()=>{$("#pos").value=f.next+141;$("#find").click()}}))):[el("p",{textContent:"找不到，請檢查輸入。"})]))});
+$("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="程式已結束，可以關掉這個分頁。"});
+
+const hm=s=>s==null?"計算中":s>3600?`${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分`:`${Math.max(1,Math.round(s/60))} 分鐘`;
+async function poll(){try{const s=await api("state");const t=$("#status"),b=$("#bar");
+  if(s.status==="running"){b.value=s.percent;t.textContent=`${s.phase==="fast"?"快速模式":"完整搜尋"} ${s.percent}%，最多再 ${hm(s.eta)}`;
+    $("#engines").replaceChildren(...s.engines.map(e=>el("div",{textContent:e.name+"："+e.line})))}
+  else{const text={idle:"尚未開始",building:"準備中（第一次要編譯）…",paused:"已暫停，再按開始會接續",notfound:"這一段掃完沒有找到，請檢查輸入的順序、內容和新舊池",
+      error:"發生錯誤："+s.message,found:`找到了！種子 ${s.seed}，抽完後在位置 ${s.after}`}[s.status];
+    t.textContent=text;$("#engines").replaceChildren();
+    if(s.status==="found"&&shownStatus!==s.seed){shownStatus=s.seed;b.value=100;$("#seed").value=s.seed;$("#pos").value=s.after+141;
+      await init(s.batch);show("route");$("#find").click()}}
+  }catch(e){$("#status").textContent="和程式失去連線"}setTimeout(poll,1500)}
+fill("#relics",[],10);fill("#lrelics",[],3);init().then(poll).catch(e=>$("#msg").textContent=e.message);
+</script>
+</html>

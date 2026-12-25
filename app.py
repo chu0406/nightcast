@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""黑夜君臨遺物種子工具：本機網頁介面。只監聽 127.0.0.1，不連外網。"""
+import json, math, os, platform, re, secrets, shutil, subprocess, sys, threading, time, webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+CORE, BIN, USER, WORK = ROOT / "core", ROOT / "bin", ROOT / "user", ROOT / "work"
+BATCHES, TARGETS, HISTORY = USER / "批次", USER / "目標.txt", USER / "紀錄.json"
+WINDOWS, MAC = os.name == "nt", platform.system() == "Darwin"
+SPACE = 1 << 32
+GPU_SHARE = 0.77          # M3 實測 GPU 約為 CPU 的 3.4 倍
+COLORS = ["紅", "藍", "黃", "綠"]
+NAMES = [l.strip() for l in (ROOT / "data" / "詞條清單.txt").read_text("utf-8").splitlines() if l.strip()]
+NAMES = list(dict.fromkeys(NAMES))
+TOKEN = secrets.token_hex(16)
+NOWINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
+
+
+# ---------------------------------------------------------------- 編譯
+def engines():
+    """回傳 {名稱: 執行檔}，需要時編譯。"""
+    BIN.mkdir(exist_ok=True)
+    if WINDOWS:
+        exe = BIN / "solve.exe"
+        if not exe.exists():
+            raise RuntimeError("找不到 bin/solve.exe")
+        return {"CPU": exe}
+    newest = max(p.stat().st_mtime for p in CORE.iterdir())
+    out = {}
+    cpu = BIN / "solve"
+    if not cpu.exists() or cpu.stat().st_mtime < newest:
+        base = ["cc", "-O3", "-pthread", str(CORE / "solve.c"), "-o", str(cpu)]
+        if subprocess.run(base[:1] + ["-mcpu=native"] + base[1:], capture_output=True).returncode:
+            r = subprocess.run(base, capture_output=True, text=True)
+            if r.returncode:
+                raise RuntimeError("編譯失敗：\n" + r.stderr[-1500:])
+    out["CPU"] = cpu
+    if MAC:
+        gpu = BIN / "solve_gpu"
+        if not gpu.exists() or gpu.stat().st_mtime < newest:
+            r = subprocess.run(["clang", "-O3", "-fobjc-arc", "-framework", "Foundation", "-framework", "Metal",
+                                str(CORE / "solve_gpu.m"), "-o", str(gpu)], capture_output=True, text=True)
+            if r.returncode:
+                print("GPU 版編譯失敗，只用 CPU：\n" + r.stderr[-1500:])
+        if gpu.exists():
+            out["GPU"] = gpu
+    return out
+
+
+# ---------------------------------------------------------------- 檔案
+def safe_name(name):
+    name = re.sub(r'[\\/:*?"<>|.\x00-\x1f]', "", str(name)).strip()[:40]
+    if not name:
+        raise ValueError("請輸入名稱")
+    return name
+
+
+def resolve(a):
+    """完整名稱，或只符合一個詞條的簡寫（例如省略「※僅限能使用的武器類別」）。"""
+    if a in NAMES:
+        return a
+    hit = [n for n in NAMES if a and a in n]
+    exact = [n for n in hit if n.split(" ※")[0] == a]
+    hit = exact or hit
+    return hit[0] if len(hit) == 1 else a
+
+
+def check_affix(a):
+    a = resolve(a)
+    if a not in NAMES:
+        raise ValueError(f"詞條清單裡沒有「{a}」，請從下拉選單選")
+    return a
+
+
+def parse_batch(text):
+    pool, relics = "新", []
+    for line in text.lstrip("\ufeff").splitlines():
+        line = line.strip()
+        if line.startswith("池"):
+            pool = "舊" if "舊" in line else "新"
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) == 4 and parts[0] in COLORS:
+            relics.append({"color": parts[0], "affixes": [resolve(a) for a in parts[1:]]})
+    return {"pool": pool, "relics": relics}
+
+
+def batch_text(pool, relics):
+    lines = ["池: " + ("舊" if pool == "舊" else "新")]
+    for r in relics:
+        if r["color"] not in COLORS:
+            raise ValueError("有遺物沒有選顏色")
+        lines.append(" | ".join([r["color"]] + [check_affix(a) for a in r["affixes"]]))
+    return "\n".join(lines) + "\n"
+
+
+def load_targets():
+    if not TARGETS.exists():
+        return []
+    rows = []
+    for line in TARGETS.read_text("utf-8-sig").splitlines():
+        parts = [p.strip() for p in line.split("|")]
+        if parts[0] == "目標" and len(parts) >= 3:
+            rows.append([resolve(a) for a in parts[1:4]])
+    return rows
+
+
+def save_targets(rows):
+    out = []
+    for r in rows:
+        r = [check_affix(a) for a in r if a]
+        if len(r) < 2:
+            raise ValueError("每個目標至少要 2 個詞條")
+        out.append(" | ".join(["目標"] + r))
+    TARGETS.write_text("\n".join(out) + "\n", "utf-8")
+
+
+def history():
+    try:
+        return json.loads(HISTORY.read_text("utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def work_dir(batch):
+    d = WORK / safe_name(batch).encode("utf-8").hex()[:60]
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# ---------------------------------------------------------------- 掃描
+class Engine:
+    def __init__(self, name, exe, folder):
+        self.name, self.exe, self.dir = name, exe, folder
+        self.proc, self.dead, self.pos, self.end = None, False, 0, 0
+
+    def start(self, rng, extra):
+        self.pos, self.end = rng
+        self.found, self.last = None, ""
+        for f in ("progress.dat", "progress_gpu.dat"):
+            (self.dir / f).unlink(missing_ok=True)
+        cmd = [str(self.exe), "input.txt", "--from", str(self.pos), "--to", str(self.end)] + extra
+        self.proc = subprocess.Popen(cmd, cwd=self.dir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **NOWINDOW)
+        self.reader = threading.Thread(target=self.read, args=(self.proc,), daemon=True)
+        self.reader.start()
+
+    def read(self, proc):
+        buf = b""
+        while True:
+            chunk = proc.stdout.read1(4096)
+            if not chunk:
+                return
+            parts = re.split(rb"[\r\n]", buf + chunk)
+            buf = parts.pop()
+            for raw in parts + [buf]:          # 進度行結尾沒有換行
+                s = raw.decode("utf-8", "replace").strip()
+                m = re.search(r"已掃 ([\d.]+)%", s)
+                if m:
+                    p = int((float(m.group(1)) - 0.01) / 100 * SPACE)
+                    self.pos = max(self.pos, min(p, self.end))
+                m = re.search(r"找到了！種子 0x([0-9A-Fa-f]{8})，這批第一顆在位置 (\d+)，抽完後在位置 (\d+)", s)
+                if m:
+                    self.found = ("0x" + m.group(1).upper(), int(m.group(2)), int(m.group(3)))
+                if s:
+                    self.last = s
+
+    def stop(self):
+        if self.proc:
+            if self.proc.poll() is None:
+                self.proc.terminate()
+                try:
+                    self.proc.wait(5)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+            self.reader.join(2)
+            self.proc = None
+
+
+class Scan:
+    def __init__(self):
+        self.lock, self.thread, self.quit = threading.Lock(), None, threading.Event()
+        self.state = {"status": "idle"}
+
+    def running(self):
+        return bool(self.thread and self.thread.is_alive())
+
+    def start(self, opt):
+        with self.lock:
+            if self.running():
+                raise ValueError("已經在掃描中，請先暫停")
+            batch = safe_name(opt["batch"])
+            data = parse_batch((BATCHES / (batch + ".txt")).read_text("utf-8-sig"))
+            if len(data["relics"]) < 3:
+                raise ValueError("至少要 3 顆遺物，建議 10 顆")
+            a, b = float(opt.get("from", 0)), float(opt.get("to", 100))
+            if not 0 <= a < b <= 100:
+                raise ValueError("掃描範圍要在 0 到 100 之間")
+            self.quit.clear()
+            self.state = {"status": "building", "batch": batch}
+            cfg = {"batch": batch, "from": int(a / 100 * SPACE), "to": int(b / 100 * SPACE),
+                   "fast": bool(opt.get("fast", True)), "at": int(opt.get("at", 4672)),
+                   "window": int(opt.get("window", 6500)), "gpu": bool(opt.get("gpu", True))}
+            self.thread = threading.Thread(target=self.run, args=(cfg, data), daemon=True)
+            self.thread.start()
+
+    def stop(self):
+        self.quit.set()
+        if self.thread:
+            self.thread.join(20)
+
+    def run(self, cfg, data):
+        es = []
+        try:
+            exes = engines()
+            if not cfg["gpu"]:
+                exes.pop("GPU", None)
+            d = work_dir(cfg["batch"])
+            text = batch_text(data["pool"], data["relics"])
+            (d / "input.txt").write_text(text, "utf-8")
+            key = json.dumps([text, cfg["from"], cfg["to"], cfg["fast"], cfg["at"], cfg["window"]], ensure_ascii=False)
+            state_file = d / "state.json"
+            try:
+                saved = json.loads(state_file.read_text("utf-8"))
+                assert saved["key"] == key
+            except (OSError, ValueError, KeyError, AssertionError):
+                saved = None
+            phases = (["fast"] if cfg["fast"] else []) + ["full"]
+            first = phases.index(saved["phase"]) if saved else 0
+            if MAC:
+                subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+            if WINDOWS:
+                import ctypes
+                ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
+            es = [Engine(n, e, d) for n, e in sorted(exes.items(), reverse=True)]   # GPU 在前
+            for phase in phases[first:]:
+                extra = ["--at", str(cfg["at"])] if phase == "fast" else ["--window", str(cfg["window"])]
+                pending = saved["ranges"] if saved and saved["phase"] == phase else [[cfg["from"], cfg["to"]]]
+                found = self.run_phase(phase, es, [list(r) for r in pending], extra, cfg, state_file, key)
+                if found or self.quit.is_set():
+                    break
+            if found:
+                seed, pos, after = found
+                state_file.unlink(missing_ok=True)
+                rec = {"time": time.strftime("%Y-%m-%d %H:%M"), "batch": cfg["batch"], "seed": seed,
+                       "first": pos, "after": after}
+                HISTORY.write_text(json.dumps(history() + [rec], ensure_ascii=False, indent=1), "utf-8")
+                self.state = {"status": "found", **rec}
+            elif self.quit.is_set():
+                self.state = {"status": "paused", "batch": cfg["batch"]}
+            else:
+                state_file.unlink(missing_ok=True)
+                self.state = {"status": "notfound", "batch": cfg["batch"]}
+        except Exception as e:                                   # 顯示在畫面上
+            self.state = {"status": "error", "message": str(e)}
+        finally:
+            for e in es:
+                e.stop()
+
+    def run_phase(self, phase, es, pending, extra, cfg, state_file, key):
+        total, t0, left0, saved_at = cfg["to"] - cfg["from"], time.time(), None, 0
+        if len(pending) == 1 and len([e for e in es if not e.dead]) == 2:
+            a, b = pending[0]
+            mid = a + int((b - a) * GPU_SHARE)
+            pending = [[a, mid], [mid, b]]
+        while True:
+            alive = [e for e in es if not e.dead]
+            if not alive:
+                raise RuntimeError("掃描程式無法執行：" + " / ".join(e.name + " " + e.last for e in es))
+            for e in alive:
+                if e.proc and e.proc.poll() is not None:
+                    code = e.proc.returncode
+                    e.reader.join(2)
+                    e.proc = None
+                    if e.found:
+                        return e.found
+                    if code != 2:                                # 當掉：剩下的範圍交給別人
+                        e.dead = True
+                        pending.append([e.pos, e.end])
+                if e.proc and e.found:
+                    return e.found
+            for e in [e for e in es if not e.dead and not e.proc]:
+                if not pending:                                  # 做完的一方分擔另一方剩下的
+                    busy = [x for x in es if x.proc and x.end - x.pos > SPACE // 25]
+                    if not busy:
+                        continue
+                    x = busy[0]
+                    x.stop()
+                    a, b = x.pos, x.end
+                    share = GPU_SHARE if x.name == "GPU" else 1 - GPU_SHARE
+                    mid = a + int((b - a) * share)
+                    x.start([a, mid], extra)
+                    pending.append([mid, b])
+                e.start(pending.pop(0), extra)
+            running = [e for e in es if e.proc]
+            left = sum(e.end - e.pos for e in running) + sum(b - a for a, b in pending)
+            if not running and not pending:
+                return None
+            now = time.time()
+            left0 = left if left0 is None else left0
+            rate = (left0 - left) / max(now - t0, 1)
+            self.state = {"status": "running", "batch": cfg["batch"], "phase": phase,
+                          "percent": round(100 * (1 - left / total), 2),
+                          "eta": int(left / rate) if rate > 0 and now - t0 > 20 else None,
+                          "engines": [{"name": e.name, "line": e.last} for e in running]}
+            if now - saved_at > 10 or self.quit.is_set():
+                saved_at = now
+                ranges = [[e.pos, e.end] for e in running] + pending
+                try:
+                    state_file.write_text(json.dumps({"key": key, "phase": phase, "ranges": ranges}), "utf-8")
+                except OSError:
+                    pass                                         # 磁碟滿時仍繼續掃
+            if self.quit.wait(1):
+                return None
+
+
+SCAN = Scan()
+
+
+# ---------------------------------------------------------------- 查詢與路線
+def query(args, batch_name=None, text=None, max_dist=20000):
+    exe = engines()["CPU"]
+    d = work_dir(batch_name or "query")
+    targets = TARGETS.read_text("utf-8-sig") if TARGETS.exists() else ""
+    (d / "query.txt").write_text((text or "池: 新\n") + targets, "utf-8")
+    r = subprocess.run([str(exe), "query.txt", "--max", str(max_dist)] + [str(a) for a in args],
+                       cwd=d, capture_output=True, timeout=120, **NOWINDOW)
+    out = r.stdout.decode("utf-8", "replace")
+    if r.returncode:
+        raise ValueError(out.strip()[-500:] or "查詢失敗")
+    return [l.split("|") for l in out.splitlines() if "|" in l]
+
+
+def parse_seed(s):
+    v = int(str(s), 16)
+    if not 0 <= v < SPACE:
+        raise ValueError("種子格式不對")
+    return "0x%08X" % v
+
+
+def relic(row):
+    return {"pool": "舊" if row[1] == "1" else "新", "pos": int(row[2]), "color": row[3], "affixes": row[4:7]}
+
+
+def plan(cur, target):
+    """已驗證：R1/L1 每下 141；每顆大原石 4；買完關掉結果畫面 141。回傳 (按鍵次數, 途中購買顆數)。"""
+    dist = target - cur
+    if dist < 0:
+        return None
+    m0 = dist * pow(4, -1, 141) % 141
+    for m in (m0, m0 + 141, m0 + 282):
+        rest = dist - 4 * m
+        if rest >= 0:
+            presses = rest // 141 - math.ceil(m / 10)
+            if presses >= 0:
+                return presses, m
+    return None
+
+
+def route(seed, cur, target, pool):
+    p = plan(cur, target)
+    if p is None:
+        raise ValueError("這個目標太近或已經過了，用上面三種動作到不了，請選下一個")
+    presses, m = p
+    sizes = ([m % 10] if m % 10 else []) + [10] * (m // 10)
+    pos, steps, marks = cur, [], []
+    if presses:
+        steps.append({"type": "press", "count": presses})
+        pos += presses * 141
+    for n in sizes:
+        steps.append({"type": "buy", "count": n})
+        marks.append([pos + 4 * i for i in range(min(n, 2))])
+        pos += 4 * n + 141
+    assert pos == target
+    rows = query(["--dump", seed, 1 if pool == "舊" else 0] + [x for k in marks for x in k] + [target])
+    shown = {int(r[2]): relic(r) for r in rows}
+    for step, k in zip([s for s in steps if s["type"] == "buy"], marks):
+        step["expect"] = [shown[x] for x in k]
+    steps.append({"type": "final", "count": 1, "expect": [shown[target]]})
+    return {"steps": steps, "pool": pool, "relics": m + 1, "cost": (m + 1) * 5}
+
+
+# ---------------------------------------------------------------- HTTP
+def api(path, q):
+    if path == "init":
+        BATCHES.mkdir(parents=True, exist_ok=True)
+        return {"names": NAMES, "batches": sorted(p.stem for p in BATCHES.glob("*.txt")),
+                "targets": load_targets(), "history": history(), "windows": WINDOWS}
+    if path == "state":
+        return SCAN.state
+    if path == "batch/load":
+        return parse_batch((BATCHES / (safe_name(q["name"]) + ".txt")).read_text("utf-8-sig"))
+    if path == "batch/parse":
+        return parse_batch(str(q["text"]))
+    if path == "batch/save":
+        name = safe_name(q["name"])
+        BATCHES.mkdir(parents=True, exist_ok=True)
+        (BATCHES / (name + ".txt")).write_text(batch_text(q["pool"], q["relics"]), "utf-8")
+        return {"name": name}
+    if path == "targets/save":
+        save_targets(q["rows"])
+        return {}
+    if path == "scan/start":
+        SCAN.start(q)
+        return {}
+    if path == "scan/stop":
+        SCAN.stop()
+        return {}
+    if path == "hits":
+        rows = query(["--hits", parse_seed(q["seed"]), int(q["pos"])], max_dist=min(int(q["max"]), 200000))
+        return {"hits": [relic(r) for r in rows if r[0] == "HIT"]}
+    if path == "route":
+        return route(parse_seed(q["seed"]), int(q["pos"]), int(q["target"]), q["pool"])
+    if path == "locate":
+        text = batch_text("新", q["relics"])
+        rows = query(["--locate", parse_seed(q["seed"]), int(q["from"]), 100000], text=text)
+        return {"found": [{"pool": "舊" if r[1] == "1" else "新", "pos": int(r[2]),
+                           "next": int(r[2]) + 4 * len(q["relics"])} for r in rows if r[0] == "AT"][:20]}
+    raise ValueError("未知的功能")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body, kind="application/json"):
+        self.send_response(code)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def local(self):
+        return self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost")
+
+    def do_GET(self):
+        if not self.local() or self.path != "/":
+            return self.reply(404, b"{}")
+        page = (ROOT / "ui.html").read_text("utf-8").replace("__TOKEN__", TOKEN)
+        self.reply(200, page.encode("utf-8"), "text/html")
+
+    def do_POST(self):
+        if not self.local() or self.headers.get("X-Token") != TOKEN:
+            return self.reply(403, b"{}")
+        try:
+            q = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            path = self.path.removeprefix("/api/")
+            if path == "quit":
+                SCAN.stop()
+                self.reply(200, b"{}")
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                return
+            self.reply(200, json.dumps(api(path, q), ensure_ascii=False).encode("utf-8"))
+        except Exception as e:
+            self.reply(400, json.dumps({"error": str(e)}, ensure_ascii=False).encode("utf-8"))
+
+
+def main():
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
+    except OSError:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    url = "http://127.0.0.1:%d/" % server.server_address[1]
+    print("介面網址：", url, "\n關掉這個視窗會停止掃描。")
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        SCAN.stop()
+
+
+if __name__ == "__main__":
+    main()
