@@ -569,7 +569,7 @@ def api(path, q):
         return route(parse_seed(q["seed"]), int(q["pos"]), int(q["target"]), q["pool"])
     if path == "locate":
         text = batch_text("新", q["relics"])
-        rows = query(["--locate", parse_seed(q["seed"]), int(q["from"]), 100000], text=text)
+        rows = query(["--locate", parse_seed(q["seed"]), int(q["from"]), 1000000], text=text)
         return {"found": [{"pool": "舊" if r[1] == "1" else "新", "pos": int(r[2]),
                            "next": int(r[2]) + 4 * len(q["relics"])} for r in rows if r[0] == "AT"][:20]}
     if path == "ocr":
