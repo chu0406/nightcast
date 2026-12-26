@@ -526,7 +526,7 @@ class Phone:
 def api(path, q):
     if path == "init":
         BATCHES.mkdir(parents=True, exist_ok=True)
-        return {"names": NAMES, "batches": sorted(p.stem for p in BATCHES.glob("*.txt")),
+        return {"names": NAMES, "batches": [p.stem for p in sorted(BATCHES.glob("*.txt"), key=lambda p: p.stat().st_mtime)],
                 "targets": load_targets(), "history": history(), "windows": WINDOWS, "next": next_name(), "ocr": MAC}
     if path == "state":
         return {**SCAN.state, "draft": DRAFT["id"]}
