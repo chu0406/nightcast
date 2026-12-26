@@ -571,7 +571,7 @@ def api(path, q):
         text = batch_text("新", q["relics"])
         rows = query(["--locate", parse_seed(q["seed"]), int(q["from"]), 1000000], text=text)
         return {"found": [{"pool": "舊" if r[1] == "1" else "新", "pos": int(r[2]),
-                           "next": int(r[2]) + 4 * len(q["relics"])} for r in rows if r[0] == "AT"][:20]}
+                           "next": int(r[2]) + 4 * max(len(q["relics"]), int(q.get("bought") or 0))} for r in rows if r[0] == "AT"][:20]}
     if path == "ocr":
         data = base64.b64decode(q["image"])
         if not data.startswith(b"\xff\xd8"):

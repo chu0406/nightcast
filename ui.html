@@ -79,7 +79,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
  <div id="hits"></div><div id="steps"></div>
  <details style="margin-top:16px"><summary>按錯了？用剛抽到的遺物找回目前位置</summary>
   <p class="mut">輸入最近一次抽到的 1 到 3 顆（照順序），從上面的「目前位置」往後找 1,000,000 格。輸入 2 顆以上比較不會認錯。</p>
-  <div id="lrelics"></div><button id="locate">找位置</button><div id="located"></div></details>
+  <div id="lrelics"></div><div class="row"><b>這次總共買了幾顆</b><input id="bought" type="number" min="1" max="99" style="width:80px"><span class="mut">從第 1 顆開始輸入；買 5 顆只輸入前 2 顆也可以，但這裡要填 5</span></div><button id="locate">找位置</button><div id="located"></div></details>
 </section>
 
 <section id="hist"><table id="htable"></table></section>
@@ -195,7 +195,8 @@ async function showRoute(h){const r=await api("route",{seed:$("#seed").value,pos
     return d});
   $("#steps").replaceChildren(el("h3",{textContent:`用${r.pool}池大型原石，共 ${r.relics} 顆（約 ${r.cost} 王之證）`}),
     el("p",{className:"mut",textContent:"核對對不上就停下，用下面的「找回目前位置」。途中不要離開看板、賣遺物、出擊或休眠；其他操作是否影響亂數還沒驗證。"}),...steps)}
-$("#locate").onclick=act(async()=>{const r=await api("locate",{seed:$("#seed").value,from:+$("#pos").value,relics:readRows("#lrelics")});
+$("#locate").onclick=act(async()=>{const nb=+$("#bought").value,rows=readRows("#lrelics");if(!nb)throw new Error("請填這次總共買了幾顆，位置才會算對");if(rows.length>nb)throw new Error("輸入的顆數比買的還多");
+  const r=await api("locate",{bought:nb,seed:$("#seed").value,from:+$("#pos").value,relics:rows});
   $("#located").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.pool}池，抽到時位置 ${f.pos}（比上面填的位置多 ${f.pos-+$("#pos").value}） `,
     el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next+141}`,onclick:()=>{$("#pos").value=f.next+141;$("#find").click()}}))):[el("p",{textContent:"往後 1,000,000 格內找不到。請檢查種子和輸入，並確認「目前位置」沒有填得比實際位置還後面。"})]))});
 $("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="程式已結束，可以關掉這個分頁。"});
