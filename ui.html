@@ -86,7 +86,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 </main>
 <script>
 const $=s=>document.querySelector(s), TOKEN="__TOKEN__";
-let NAMES=[], shownStatus="", fresh=false, draftSeen=null;
+let NAMES=[], shownStatus="", fresh=false, draftSeen=null, batchSeen="";
 const onPhone=!["127.0.0.1","localhost"].includes(location.hostname);
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 async function api(path,body={}){
@@ -205,10 +205,14 @@ async function poll(){try{const s=await api("state");
   if(draftSeen===null)draftSeen=onPhone?s.draft:0;
   if(s.draft>draftSeen&&!busy){draftSeen=s.draft;const d=await api("draft/get");fill("#relics",d.relics,d.relics.length);$("#name").value="";fresh=false;await init();show("input");$("#pstat").textContent=`收到 ${d.relics.length} 顆，核對後按「儲存並開始掃描」`}
   const t=$("#status"),b=$("#bar");
-  if(s.status==="running"){b.value=s.percent;t.textContent=`${{hot:"優先區段",fast:"快速模式",full:"完整搜尋"}[s.phase]} ${s.percent}%，最多再 ${hm(s.eta)}`;
+  const active=s.status==="running"||s.status==="building";
+  if(s.batch&&active&&s.batch!==batchSeen){batchSeen=s.batch;options((await api("init")).batches,s.batch)}   // 另一台開始掃描時跟著切換
+  if(!active)batchSeen="";
+  $("#sbatch").disabled=active;
+  if(s.status==="running"){b.value=s.percent;t.textContent=`【${s.batch}】${{hot:"優先區段",fast:"快速模式",full:"完整搜尋"}[s.phase]} ${s.percent}%，最多再 ${hm(s.eta)}`;
     $("#engines").replaceChildren(...s.engines.map(e=>el("div",{textContent:e.name+"："+e.line})))}
-  else{const text={idle:"尚未開始",building:"準備中（第一次要編譯）…",paused:"已暫停，再按開始會接續",notfound:"這一段掃完沒有找到，請檢查輸入的順序、內容和新舊池",
-      error:"發生錯誤："+s.message,found:`找到了！種子 ${s.seed}，抽完後在位置 ${s.after}`}[s.status];
+  else{const text={idle:"尚未開始",building:"準備中（第一次要編譯）…",paused:`【${s.batch}】已暫停，再按開始會接續`,notfound:"這一段掃完沒有找到，請檢查輸入的順序、內容和新舊池",
+      error:"發生錯誤："+s.message,found:`【${s.batch}】找到了！種子 ${s.seed}，抽完後在位置 ${s.after}`}[s.status];
     t.textContent=text;$("#engines").replaceChildren();
     if(s.status==="found"&&shownStatus!==s.seed){shownStatus=s.seed;b.value=100;$("#seed").value=s.seed;$("#pos").value=s.after+141;
       await init(s.batch);show("route");$("#find").click()}}
