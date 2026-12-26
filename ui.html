@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>黑夜君臨 遺物種子工具</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="遺物工具"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="data:,">
 <style>
 :root{--bg:#f6f5f2;--card:#fff;--fg:#1f2126;--mut:#6b6f78;--line:#dddbd5;--acc:#3b5bdb}
 @media (prefers-color-scheme:dark){:root{--bg:#17181c;--card:#212329;--fg:#e8e8ea;--mut:#9a9ea8;--line:#363942;--acc:#748ffc}}
@@ -13,8 +15,11 @@ section{display:none;background:var(--card);border:1px solid var(--line);border-
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .relic{display:grid;grid-template-columns:28px 70px 1fr 1fr 1fr;gap:6px;margin:5px 0;align-items:center}
 .target{display:grid;grid-template-columns:1fr 1fr 1fr 40px;gap:6px;margin:5px 0}
-@media (max-width:700px){.relic{grid-template-columns:28px 1fr}.relic input{grid-column:2}.target{grid-template-columns:1fr 40px}}
-input.bad{border-color:#e03131}
+@media (max-width:700px){.relic{grid-template-columns:28px 1fr}.relic input,.relic img,.relic .tools{grid-column:2}.relic input{font-size:14px;padding:6px;order:2}.relic img{order:1}.relic .tools{order:3}.relic{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.target{grid-template-columns:1fr 40px}}
+input.bad{border-color:#e03131}input.doubt{border-color:#f08c00;background:#f08c0022}
+.relic img,.relic .tools{grid-column:2/-1}.relic img{max-width:100%;max-height:190px;border-radius:7px}.relic .tools{display:flex;gap:6px}
+.photo{display:inline-block;background:var(--acc);color:#fff;border-radius:9px;padding:12px 18px;font-size:17px;font-weight:600;cursor:pointer}.photo input{display:none}
+#qr svg,#qr img{background:#fff;padding:10px;border-radius:8px;width:220px;height:220px}
 progress{width:100%;height:18px}
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
 .mut{color:var(--mut)}#msg{min-height:24px;color:#e8590c}
@@ -31,12 +36,15 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <datalist id="affixes"></datalist>
 
 <section id="input" class="on">
- <div class="row">批次名稱 <input id="name" placeholder="第三批"> 原石
+ <div class="row" id="photorow"><label class="photo">📷 拍照／選照片<input type="file" id="photos" accept="image/*" multiple></label>
+  <button id="phone">連接手機</button><span id="pstat" class="mut"></span></div>
+ <div id="phonebox" hidden></div>
+ <div class="row" id="saverow">批次名稱 <input id="name" placeholder="第三批"> 原石
   <select id="pool"><option>新</option><option>舊</option></select>池
-  <button class="go" id="save">儲存成 .txt</button></div>
- <div class="row">讀取已存的 <select id="batches"></select><button id="load">讀取</button>
+  <button id="save">只儲存 .txt</button><button class="go" id="savescan">核對完成，儲存並開始掃描</button></div>
+ <div class="row" id="loadrow">讀取已存的 <select id="batches"></select><button id="load">讀取</button>
   匯入 .txt <input type="file" id="file" accept=".txt"><button id="clear">清空</button></div>
- <p class="mut">照抽到的順序輸入。詞條打幾個字就能從下拉選單挑，紅框表示名稱不對。檔案存在 user/批次/。</p>
+ <p class="mut">照抽到的順序輸入。<b>黃框是辨識沒把握的，一定要核對</b>；紅框表示名稱不對。詞條打幾個字就能從下拉選單挑。檔案存在 user/批次/。</p>
  <div id="relics"></div>
 </section>
 
@@ -78,10 +86,12 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 </main>
 <script>
 const $=s=>document.querySelector(s), TOKEN="__TOKEN__";
-let NAMES=[], shownStatus="";
+let NAMES=[], shownStatus="", fresh=false, draftSeen=null;
+const onPhone=!["127.0.0.1","localhost"].includes(location.hostname);
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 async function api(path,body={}){
   const r=await fetch("/api/"+path,{method:"POST",headers:{"X-Token":TOKEN},body:JSON.stringify(body)});
+  if(r.status===403){location.reload();throw new Error("程式重新啟動過，正在重新載入")}
   const j=await r.json(); if(!r.ok) throw new Error(j.error||"程式沒有回應"); return j;
 }
 const act=fn=>async(...a)=>{$("#msg").textContent="";try{await fn(...a)}catch(e){$("#msg").textContent=e.message}};
@@ -92,7 +102,13 @@ document.querySelectorAll("nav [data-tab]").forEach(b=>b.onclick=()=>show(b.data
 function affix(v=""){const i=el("input",{value:v,placeholder:"詞條"});i.setAttribute("list","affixes");
   const check=()=>i.classList.toggle("bad",i.value!==""&&!NAMES.includes(i.value));i.oninput=check;check();return i}
 function relicRow(n,r={}){const c=el("select",{},...["","紅","藍","黃","綠"].map(x=>el("option",{textContent:x,value:x})));
-  c.value=r.color||"";const a=r.affixes||[];return el("div",{className:"relic"},el("span",{textContent:n}),c,affix(a[0]),affix(a[1]),affix(a[2]))}
+  c.value=r.color||"";const a=r.affixes||[];const d=el("div",{className:"relic"},el("span",{textContent:n}),c,affix(a[0]),affix(a[1]),affix(a[2]));
+  if(r.thumb){d.thumb=r.thumb;d.querySelectorAll("input").forEach((i,k)=>{if((r.doubt||[])[k]){i.classList.add("doubt");i.addEventListener("change",()=>i.classList.remove("doubt"))}});
+    const move=k=>()=>{const p=d.parentNode,o=k<0?d.previousElementSibling:d.nextElementSibling;if(o){k<0?o.before(d):o.after(d);number(p)}};
+    d.append(el("div",{className:"tools"},el("button",{textContent:"↑",onclick:move(-1)}),el("button",{textContent:"↓",onclick:move(1)}),el("button",{textContent:"刪除",onclick:()=>{const p=d.parentNode;d.remove();number(p)}})));
+    if(r.thumb.startsWith("data:image/jpeg;base64,"))d.append(el("img",{src:r.thumb}))}
+  return d}
+const number=p=>[...p.children].forEach((d,i)=>d.firstChild.textContent=i+1);
 function fill(box,list,n){$(box).replaceChildren(...Array.from({length:n},(_,i)=>relicRow(i+1,list[i])))}
 const readRows=box=>[...$(box).children].map(d=>({color:d.querySelector("select").value,
   affixes:[...d.querySelectorAll("input")].map(i=>i.value.trim())})).filter(r=>r.color||r.affixes.some(Boolean));
@@ -106,18 +122,53 @@ function targetRow(t=[]){const d=el("div",{className:"target"},affix(t[0]),affix
 
 async function init(keep){const d=await api("init");NAMES=d.names;
   $("#affixes").replaceChildren(...NAMES.map(n=>el("option",{value:n})));
-  options(d.batches,keep);$("#tlist").replaceChildren(...d.targets.map(targetRow));renderHistory(d.history);
-  if(d.history.length&&!$("#seed").value){const h=d.history.at(-1);$("#seed").value=h.seed;$("#pos").value=h.after+141}}
+  options(d.batches,keep);if(!$("#name").value)$("#name").value=d.next;$("#photorow").hidden=!d.ocr;$("#tlist").replaceChildren(...d.targets.map(targetRow));renderHistory(d.history);
+  if(d.history.length&&!$("#seed").value){const h=d.history.at(-1);$("#at").value=h.first;$("#seed").value=h.seed;$("#pos").value=h.after+141}}
 function renderHistory(list){$("#htable").replaceChildren(el("tr",{},...["時間","批次","種子","第一顆","抽完後",""].map(t=>el("th",{textContent:t}))),
   ...list.slice().reverse().map(h=>el("tr",{},...[h.time,h.batch,h.seed,h.first,h.after].map(t=>el("td",{textContent:t})),
    el("td",{},el("button",{textContent:"查目標",onclick:()=>{$("#seed").value=h.seed;$("#pos").value=h.after+141;show("route")}})))))}
 
+async function shrink(file){                  // 縮小並轉正，減少傳輸
+  const img=new Image();img.src=URL.createObjectURL(file);await img.decode();
+  const k=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight)),c=el("canvas",{width:Math.round(img.naturalWidth*k),height:Math.round(img.naturalHeight*k)});
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);return c}
+function cut(c,crop){const [x,y,b]=crop||[0,0,1],W=c.width,H=c.height,sx=Math.max(0,x-.05)*W,sy=Math.max(0,y-.05)*H,sw=Math.min(W-sx,W*.62),sh=Math.min(H-sy,(b-y+.09)*H);
+  const k=Math.min(1,760/sw),o=el("canvas",{width:Math.round(sw*k),height:Math.round(sh*k)});o.getContext("2d").drawImage(c,sx,sy,sw,sh,0,0,o.width,o.height);return o.toDataURL("image/jpeg",.7)}
+let busy=false;
+$("#photos").onchange=act(async e=>{const files=[...e.target.files];e.target.value="";if(!files.length||busy)return;busy=true;
+  try{files.sort((a,b)=>a.name.localeCompare(b.name,"en",{numeric:true}));
+    let rows=fresh?[]:currentRows();if(fresh)$("#name").value="";fresh=false;
+    for(let i=0;i<files.length;i++){$("#pstat").textContent=`辨識中 ${i+1}／${files.length}…`;
+      const c=await shrink(files[i]),r=await api("ocr",{image:c.toDataURL("image/jpeg",.9).split(",")[1]});
+      rows.push({...r,thumb:cut(c,r.crop)});fill("#relics",rows,rows.length)}
+    draftSeen=(await api("draft/set",{relics:rows})).id;await init();
+    const bad=rows.reduce((n,r)=>n+(r.doubt||[]).filter(Boolean).length,0);
+    $("#pstat").textContent=`共 ${rows.length} 顆，`+(bad?`${bad} 個詞條要核對（黃框）`:"都很有把握，再看一眼順序就好")}
+  catch(x){$("#pstat").textContent="";throw x}finally{busy=false}});
+const currentRows=()=>[...$("#relics").children].map(d=>({color:d.querySelector("select").value,affixes:[...d.querySelectorAll("input")].map(i=>i.value.trim()),
+  doubt:[...d.querySelectorAll("input")].map(i=>i.classList.contains("doubt")),thumb:d.thumb})).filter(r=>r.color||r.affixes.some(Boolean)||r.thumb);
+$("#savescan").onclick=act(async()=>{const rows=readRows("#relics");
+  if(rows.length<3)throw new Error("至少要 3 顆，建議 5 顆");
+  if(rows.some(r=>!r.color||r.affixes.some(a=>!NAMES.includes(a))))throw new Error("還有顏色或詞條沒填好（紅框或空白）");
+  const n=$("#relics").querySelectorAll(".doubt").length;if(n&&!confirm(`還有 ${n} 個黃框詞條沒有改過，都核對過了嗎？`))return;
+  const r=await api("batch/save",{name:$("#name").value,pool:$("#pool").value,relics:rows});await init(r.name);fresh=true;show("scan");$("#start").click()});
+async function showPhone(info){const b=$("#phonebox");b.hidden=false;
+  if(!info.on){b.replaceChildren(el("p",{textContent:"手機連線已關閉。"}));return}
+  const qr=qrcode(0,"M");qr.addData(info.urls[0]);qr.make();const q=el("div",{id:"qr"});q.innerHTML=qr.createSvgTag({scalable:true});
+  b.replaceChildren(q,el("p",{textContent:"手機連同一個 Wi-Fi，用相機掃 QR code 打開，再「加入主畫面」就能像 App 一樣用。網址等於鑰匙，不要給別人。"}),
+    ...info.urls.map((u,i)=>el("div",{className:"mut",textContent:(i?"打不開時改用：":"網址：")+u})),
+    el("button",{textContent:"關閉手機連線（舊網址會失效）",onclick:act(async()=>showPhone(await api("phone/stop")))}))}
+if(onPhone){for(const x of ["#phone","#quit","#loadrow"])$(x).style.display="none";$("#input").append($("#saverow"))}
+else document.head.append(el("script",{src:"/qrcode.js"}));
+$("#phone").onclick=act(async()=>showPhone(await api("phone/start")));
+$("#max").value=(()=>{try{return localStorage.max||40000}catch{return 40000}})();$("#max").onchange=()=>{try{localStorage.max=$("#max").value}catch{}};
+
 $("#save").onclick=act(async()=>{const r=await api("batch/save",{name:$("#name").value,pool:$("#pool").value,relics:readRows("#relics")});
-  await init(r.name);$("#msg").textContent="已存到 user/批次/"+r.name+".txt"});
+  await init(r.name);fresh=true;$("#msg").textContent="已存到 user/批次/"+r.name+".txt"});
 $("#load").onclick=act(async()=>{const n=$("#batches").value;setBatch(await api("batch/load",{name:n}));$("#name").value=n});
 $("#file").onchange=act(async e=>{const f=e.target.files[0];if(!f)return;setBatch(await api("batch/parse",{text:await f.text()}));
   $("#name").value=f.name.replace(/\.txt$/,"");e.target.value=""});
-$("#clear").onclick=()=>{fill("#relics",[],10);$("#name").value=""};
+$("#clear").onclick=act(async()=>{fill("#relics",[],10);$("#name").value="";$("#pstat").textContent="";fresh=false;await init()});
 $("#range").onchange=()=>$("#custom").hidden=$("#range").value!=="c";
 $("#start").onclick=act(async()=>{let [a,b]=$("#range").value==="c"?[$("#from").value,$("#to").value]:$("#range").value.split(",");
   await api("scan/start",{batch:$("#sbatch").value,from:+a,to:+b,fast:$("#fast").checked,at:+$("#at").value,window:+$("#window").value,gpu:$("#gpu").checked});
@@ -150,7 +201,10 @@ $("#locate").onclick=act(async()=>{const r=await api("locate",{seed:$("#seed").v
 $("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="程式已結束，可以關掉這個分頁。"});
 
 const hm=s=>s==null?"計算中":s>3600?`${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分`:`${Math.max(1,Math.round(s/60))} 分鐘`;
-async function poll(){try{const s=await api("state");const t=$("#status"),b=$("#bar");
+async function poll(){try{const s=await api("state");
+  if(draftSeen===null)draftSeen=onPhone?s.draft:0;
+  if(s.draft>draftSeen&&!busy){draftSeen=s.draft;const d=await api("draft/get");fill("#relics",d.relics,d.relics.length);$("#name").value="";fresh=false;await init();show("input");$("#pstat").textContent=`收到 ${d.relics.length} 顆，核對後按「儲存並開始掃描」`}
+  const t=$("#status"),b=$("#bar");
   if(s.status==="running"){b.value=s.percent;t.textContent=`${{hot:"優先區段",fast:"快速模式",full:"完整搜尋"}[s.phase]} ${s.percent}%，最多再 ${hm(s.eta)}`;
     $("#engines").replaceChildren(...s.engines.map(e=>el("div",{textContent:e.name+"："+e.line})))}
   else{const text={idle:"尚未開始",building:"準備中（第一次要編譯）…",paused:"已暫停，再按開始會接續",notfound:"這一段掃完沒有找到，請檢查輸入的順序、內容和新舊池",

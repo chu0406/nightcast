@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""黑夜君臨遺物種子工具：本機網頁介面。只監聽 127.0.0.1，不連外網。"""
-import json, math, os, platform, re, secrets, shutil, subprocess, sys, threading, time, webbrowser
+"""黑夜君臨遺物種子工具：本機網頁介面。平常只開在 127.0.0.1；開啟「連接手機」後，同一個 Wi-Fi 的手機
+可用含密鑰的網址連入。不連外網。"""
+import base64, json, math, os, platform, re, secrets, shutil, socket, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import ocr
 
 ROOT = Path(__file__).resolve().parent
 CORE, BIN, USER, WORK = ROOT / "core", ROOT / "bin", ROOT / "user", ROOT / "work"
@@ -15,6 +18,8 @@ COLORS = ["紅", "藍", "黃", "綠"]
 NAMES = [l.strip() for l in (ROOT / "data" / "詞條清單.txt").read_text("utf-8").splitlines() if l.strip()]
 NAMES = list(dict.fromkeys(NAMES))
 TOKEN = secrets.token_hex(16)
+PHONE = USER / "手機.json"
+MATCHER = ocr.Matcher(NAMES)
 NOWINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
 
 
@@ -418,14 +423,113 @@ def route(seed, cur, target, pool):
     return {"steps": steps, "pool": pool, "relics": n, "cost": n * 5}
 
 
+# ---------------------------------------------------------------- 照片辨識與手機
+DRAFT = {"id": 0, "relics": []}          # 最近一次辨識結果，讓電腦和手機看到同一份
+
+
+def ocr_tool():
+    if not MAC:
+        raise RuntimeError("照片辨識目前只支援 Mac")
+    exe, src = BIN / "ocr", CORE / "ocr.m"
+    if not exe.exists() or exe.stat().st_mtime < src.stat().st_mtime:
+        BIN.mkdir(exist_ok=True)
+        r = subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "Vision",
+                            str(src), "-o", str(exe)], capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError("照片辨識編譯失敗：\n" + r.stderr[-1500:])
+    return exe
+
+
+OCR_LOCK = threading.Lock()
+
+
+def read_photo(data):
+    WORK.mkdir(exist_ok=True)
+    pic = WORK / ("photo-%s.jpg" % secrets.token_hex(6))
+    try:
+        pic.write_bytes(data)
+        with OCR_LOCK:
+            r = subprocess.run([str(ocr_tool()), str(ROOT / "data" / "詞條清單.txt"), str(pic)],
+                               capture_output=True, timeout=60)
+        if r.returncode:
+            raise RuntimeError("照片辨識失敗：" + r.stderr.decode("utf-8", "replace")[-300:])
+    finally:
+        pic.unlink(missing_ok=True)
+    lines = []
+    for row in r.stdout.decode("utf-8", "replace").splitlines():
+        p = row.split("\t")
+        if len(p) == 5:
+            lines.append((p[0], *map(float, p[1:])))
+    return ocr.parse(lines, MATCHER)
+
+
+def next_name():
+    day = time.strftime("%m%d")
+    used = {p.stem for p in BATCHES.glob("*.txt")}
+    n = 1
+    while f"{day}-{n}" in used:
+        n += 1
+    return f"{day}-{n}"
+
+
+class Phone:
+    """只在使用者開啟後，才對區域網路開放；網址含隨機密鑰。"""
+    server = None
+
+    @classmethod
+    def config(cls):
+        try:
+            return json.loads(PHONE.read_text("utf-8"))
+        except (OSError, ValueError):
+            return {"key": secrets.token_urlsafe(16), "on": False}
+
+    @classmethod
+    def start(cls):
+        c = cls.config()
+        if not cls.server:
+            cls.server = ThreadingHTTPServer(("0.0.0.0", 8766), PhoneHandler)
+            cls.server.key = c["key"]
+            threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        c["on"] = True
+        USER.mkdir(exist_ok=True)
+        PHONE.write_text(json.dumps(c), "utf-8")
+        return cls.info()
+
+    @classmethod
+    def stop(cls):
+        if cls.server:
+            cls.server.shutdown()
+            cls.server.server_close()
+            cls.server = None
+        PHONE.write_text(json.dumps({"key": secrets.token_urlsafe(16), "on": False}), "utf-8")   # 舊網址失效
+        return cls.info()
+
+    @classmethod
+    def info(cls):
+        if not cls.server:
+            return {"on": False}
+        hosts = []
+        if MAC:
+            r = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True)
+            if r.stdout.strip():
+                hosts.append(r.stdout.strip() + ".local")
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("192.0.2.1", 9))              # 不會送出封包，只用來查本機 IP
+                hosts.append(s.getsockname()[0])
+        except OSError:
+            pass
+        return {"on": True, "urls": [f"http://{h}:8766/{cls.server.key}/" for h in hosts]}
+
+
 # ---------------------------------------------------------------- HTTP
 def api(path, q):
     if path == "init":
         BATCHES.mkdir(parents=True, exist_ok=True)
         return {"names": NAMES, "batches": sorted(p.stem for p in BATCHES.glob("*.txt")),
-                "targets": load_targets(), "history": history(), "windows": WINDOWS}
+                "targets": load_targets(), "history": history(), "windows": WINDOWS, "next": next_name(), "ocr": MAC}
     if path == "state":
-        return SCAN.state
+        return {**SCAN.state, "draft": DRAFT["id"]}
     if path == "batch/load":
         return parse_batch((BATCHES / (safe_name(q["name"]) + ".txt")).read_text("utf-8-sig"))
     if path == "batch/parse":
@@ -457,6 +561,16 @@ def api(path, q):
         rows = query(["--locate", parse_seed(q["seed"]), int(q["from"]), 100000], text=text)
         return {"found": [{"pool": "舊" if r[1] == "1" else "新", "pos": int(r[2]),
                            "next": int(r[2]) + 4 * len(q["relics"])} for r in rows if r[0] == "AT"][:20]}
+    if path == "ocr":
+        data = base64.b64decode(q["image"])
+        if not data.startswith(b"\xff\xd8"):
+            raise ValueError("只接受 JPEG 照片")
+        return read_photo(data)
+    if path == "draft/set":
+        DRAFT.update(id=DRAFT["id"] + 1, relics=q["relics"][:30])
+        return {"id": DRAFT["id"]}
+    if path == "draft/get":
+        return DRAFT
     raise ValueError("未知的功能")
 
 
@@ -476,8 +590,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost")
 
     def do_GET(self):
+        if self.local() and self.path == "/qrcode.js":
+            return self.reply(200, (ROOT / "data" / "qrcode.js").read_bytes(), "text/javascript")
         if not self.local() or self.path != "/":
             return self.reply(404, b"{}")
+        self.page()
+
+    def page(self):
         page = (ROOT / "ui.html").read_text("utf-8").replace("__TOKEN__", TOKEN)
         self.reply(200, page.encode("utf-8"), "text/html")
 
@@ -485,8 +604,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local() or self.headers.get("X-Token") != TOKEN:
             return self.reply(403, b"{}")
         try:
-            q = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            size = int(self.headers.get("Content-Length", 0))
+            if size > 20_000_000:
+                raise ValueError("檔案太大")
+            q = json.loads(self.rfile.read(size) or b"{}")
             path = self.path.removeprefix("/api/")
+            if path in ("quit", "phone/start", "phone/stop", "phone/info") and isinstance(self, PhoneHandler):
+                raise ValueError("這個功能只能在電腦上使用")
+            if path.startswith("phone/"):
+                out = {"phone/start": Phone.start, "phone/stop": Phone.stop, "phone/info": Phone.info}[path]()
+                return self.reply(200, json.dumps(out).encode())
             if path == "quit":
                 SCAN.stop()
                 self.reply(200, b"{}")
@@ -497,7 +624,27 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, json.dumps({"error": str(e)}, ensure_ascii=False).encode("utf-8"))
 
 
+class PhoneHandler(Handler):
+    """手機用：頁面要有正確密鑰，之後的請求靠頁面內的 TOKEN。"""
+
+    def local(self):
+        return True
+
+    def do_GET(self):
+        base = "/" + self.server.key + "/"
+        if self.path == base:
+            return self.page()
+        if self.path == base + "icon.png":
+            return self.reply(200, (ROOT / "data" / "icon.png").read_bytes(), "image/png")
+        self.reply(404, b"{}")
+
+
 def main():
+    if Phone.config().get("on"):
+        try:
+            Phone.start()
+        except OSError as e:
+            print("手機連線沒有開啟：", e)
     try:
         server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
     except OSError:
