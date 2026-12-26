@@ -136,7 +136,18 @@ def hot_zone():
     lo, hi = min(seeds), max(seeds)
     if hi - lo > SPACE * 0.15:
         return None
-    return max(0, lo - SPACE * 3 // 100), min(SPACE, hi + SPACE * 3 // 100)
+    return max(0, lo - SPACE * 3 // 100), min(SPACE, hi + SPACE * 3 // 100), sorted(seeds)[len(seeds) // 2]
+
+
+def centre_out(lo, hi, mid, step=SPACE // 100):
+    """把 [lo, hi] 切成 1% 的小段，從 mid 往兩邊交替排列：種子最常出現在中間，平均能更早找到。"""
+    mid = min(max(mid, lo), hi)
+    left = [[max(lo, x - step), x] for x in range(mid, lo, -step)]
+    right = [[x, min(hi, x + step)] for x in range(mid, hi, step)]
+    out = []
+    for k in range(max(len(left), len(right))):
+        out += left[k:k + 1] + right[k:k + 1]
+    return out
 
 
 def phase_ranges(cfg):
@@ -148,7 +159,7 @@ def phase_ranges(cfg):
         z = hot_zone()
         if z and max(a, z[0]) < min(b, z[1]):
             lo, hi = max(a, z[0]), min(b, z[1])
-            out["hot"] = [[lo, hi]]
+            out["hot"] = centre_out(lo, hi, z[2])
             out["fast"] = [r for r in ([a, lo], [hi, b]) if r[0] < r[1]]
     return {p: out[p] for p in ("hot", "fast", "full") if out.get(p)}
 
