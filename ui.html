@@ -216,7 +216,7 @@ async function poll(){try{const s=await api("state");
   if(draftSeen===null)draftSeen=onPhone?s.draft:0;
   if(s.draft>draftSeen&&!busy){draftSeen=s.draft;const d=await api("draft/get");fill("#relics",d.relics,d.relics.length);$("#name").value="";fresh=false;await init();show("input");$("#pstat").textContent=`收到 ${d.relics.length} 顆，核對後按「儲存並開始掃描」`}
   const t=$("#status"),b=$("#bar");
-  const active=s.status==="running"||s.status==="building",mine=s.user===ME,who=mine?"":`（${s.user}的）`;
+  const active=s.status==="running"||s.status==="building",mine=s.user===ME,who=mine||s.status==="idle"?"":`（${s.user}的）`;
   if(mine&&s.batch&&active&&s.batch!==batchSeen){batchSeen=s.batch;options((await api("init")).batches,s.batch)}   // 另一台開始掃描時跟著切換
   if(!active)batchSeen="";
   $("#sbatch").disabled=active;
@@ -225,7 +225,7 @@ async function poll(){try{const s=await api("state");
   else{const text={idle:"尚未開始",building:"準備中（第一次要編譯）…",paused:`【${s.batch}】已暫停，再按開始會接續`,notfound:"這一段掃完沒有找到，請檢查輸入的順序、內容和新舊池",
       error:"發生錯誤："+s.message,found:`【${s.batch}】找到了！種子 ${s.seed}，抽完後在位置 ${s.after}`}[s.status];
     t.textContent=who+text;$("#engines").replaceChildren();
-    if(mine&&s.status==="found"&&shownStatus!==s.seed){shownStatus=s.seed;b.value=100;$("#seed").value=s.seed;$("#pos").value=s.after+FLIP;
+    if(mine&&s.status==="found"&&shownStatus!==s.seed){shownStatus=s.seed;b.value=100;$("#fast").checked=true;$("#first").hidden=true;$("#at").value=s.first;$("#seed").value=s.seed;$("#pos").value=s.after+FLIP;
       await init(s.batch);show("route");$("#find").click()}}
   }catch(e){$("#status").textContent="和程式失去連線"}setTimeout(poll,1500)}
 fill("#relics",[],10);fill("#lrelics",[],3);init().then(poll).catch(e=>$("#msg").textContent=e.message);
