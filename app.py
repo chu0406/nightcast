@@ -168,12 +168,21 @@ def add_user(name):
     return {"name": name}
 
 
-def flip_cost():
-    """看板翻一頁前進多少：全部解鎖是 141，沒全解鎖會比較少。"""
+def setting(name, default):
     try:
-        return int(json.loads(SETTINGS.read_text("utf-8"))["flip"])
+        return int(json.loads(SETTINGS.read_text("utf-8"))[name])
     except (OSError, ValueError, KeyError):
-        return 141
+        return default
+
+
+def flip_cost():
+    """看板翻一頁（或重新打開看板）前進多少：全部解鎖是 141，沒全解鎖會比較少。"""
+    return setting("flip", 141)
+
+
+def jar_cost():
+    """打開一次小壺商品列表前進多少：全部解鎖是 69。"""
+    return setting("jar", 69)
 
 
 def all_seeds():
@@ -482,20 +491,51 @@ def plan(cur, target):
     return None
 
 
-def route(seed, cur, target, pool):
+MAX_JAR = 30
+
+
+def options(cur, target):
+    """可行走法：開關小壺越多次，通常要買的原石越少。只留下「多開小壺真的比較省」的。"""
+    out, best = [], None
+    for jar in range(MAX_JAR + 1):
+        start = cur + (jar * jar_cost() + flip_cost() if jar else 0)     # 開完小壺要重新打開看板
+        p = plan(start, target) if start <= target else None
+        if not p:
+            continue
+        cost = (sum(p[1]) + 1) * 5
+        if best is None or cost < best:
+            best = cost
+            out.append({"jar": jar, "flips": p[0], "relics": cost // 5, "cost": cost})
+    return out
+
+
+def pick(opts):
+    """預設走法：開一次小壺的麻煩大約抵 4 王之證。"""
+    return min(opts, key=lambda o: o["cost"] + 4 * o["jar"]) if opts else None
+
+
+def route(seed, cur, target, pool, jar=None):
+    opts = options(cur, target)
+    if not opts:
+        raise ValueError("這個目標太近或已經過了，開小壺也到不了，請選下一個")
+    if jar is None:
+        jar = pick(opts)["jar"]
+    begin, step = cur, flip_cost()
+    if jar:
+        cur += jar * jar_cost() + step
     p = plan(cur, target)
     if p is None:
-        raise ValueError("這個目標太近或已經過了，照這些動作到不了，請選下一個")
-    (flips, sizes), step = p, flip_cost()
+        raise ValueError("這種走法到不了，請選別的")
+    flips, sizes = p
     # 長路線拆成幾段，中間用購買來核對；最後一次翻頁之後一定留一批核對
     parts = max(1, min(len(sizes), math.ceil(flips / 200)))
     chunk = flips // parts // 4 * 4
     presses = [chunk] * (parts - 1) + [flips - chunk * (parts - 1)]
-    pos, steps = cur, []
+    pos, steps = cur, [{"type": "jar", "count": jar}] if jar else []
     for k in range(max(len(sizes), parts)):
         if k < parts and presses[k]:
-            steps.append({"type": "press", "count": presses[k]})
             pos += presses[k] * step
+            steps.append({"type": "press", "count": presses[k]})
         if k < len(sizes):
             steps.append({"type": "buy", "count": sizes[k], "at": [pos + 4 * i for i in range(min(sizes[k], 2))]})
             pos += 4 * sizes[k] + step
@@ -506,7 +546,8 @@ def route(seed, cur, target, pool):
     for s in steps:
         s["expect"] = [shown[x] for x in s.pop("at", [])]
     n = sum(sizes) + 1
-    return {"steps": steps, "pool": pool, "relics": n, "cost": n * 5}
+    return {"steps": steps, "pool": pool, "relics": n, "cost": n * 5, "jar": jar, "options": opts,
+            "from": begin, "next": target + 4 + step}
 
 
 # ---------------------------------------------------------------- 照片辨識與手機
@@ -616,7 +657,7 @@ def api(path, q):
         BATCHES.mkdir(parents=True, exist_ok=True)
         return {"names": NAMES, "batches": [p.stem for p in sorted(BATCHES.glob("*.txt"), key=lambda p: p.stat().st_mtime)],
                 "targets": load_targets(), "history": history(), "windows": WINDOWS, "next": next_name(), "ocr": MAC,
-                "users": users(), "flip": flip_cost()}
+                "users": users(), "flip": flip_cost(), "jar": jar_cost()}
     if path == "state":
         return {**SCAN.state, "user": SCAN.user, "draft": draft["id"]}
     if path == "batch/load":
@@ -642,9 +683,12 @@ def api(path, q):
         if not 1 <= far <= 1000000:
             raise ValueError("「往後找」要在 1 到 1,000,000 之間")
         rows = query(["--hits", parse_seed(q["seed"]), int(q["pos"])], max_dist=far)
-        return {"hits": [relic(r) for r in rows if r[0] == "HIT"]}
+        hits = [relic(r) for r in rows if r[0] == "HIT"]
+        for h in hits[:60]:
+            h["best"] = pick(options(int(q["pos"]), h["pos"]))
+        return {"hits": hits}
     if path == "route":
-        return route(parse_seed(q["seed"]), int(q["pos"]), int(q["target"]), q["pool"])
+        return route(parse_seed(q["seed"]), int(q["pos"]), int(q["target"]), q["pool"], q.get("jar"))
     if path == "locate":
         text = batch_text("新", q["relics"])
         rows = query(["--locate", parse_seed(q["seed"]), int(q["from"]), 1000000], text=text)
@@ -663,10 +707,10 @@ def api(path, q):
     if path == "user/add":
         return add_user(q["name"])
     if path == "flip/save":
-        v = int(q["flip"])
-        if not 3 <= v <= 300:
-            raise ValueError("看板翻一頁的數字不合理，全部解鎖是 141")
-        SETTINGS.write_text(json.dumps({"flip": v}), "utf-8")
+        flip, jar = int(q["flip"]), int(q["jar"])
+        if not (3 <= flip <= 300 and 1 <= jar <= 300):
+            raise ValueError("數字不合理，全部解鎖時看板是 141、小壺是 69")
+        SETTINGS.write_text(json.dumps({"flip": flip, "jar": jar}), "utf-8")
         return {}
     raise ValueError("未知的功能")
 

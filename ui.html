@@ -77,7 +77,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
   往後找 <input id="max" type="number" value="40000" max="1000000" style="width:100px">
   <button class="go" id="find">找目標</button></div>
  <p class="mut">目前位置指「回到商品列表後」的位置，等於抽完後位置 + <span class="flip">141</span>。</p>
- <div class="row mut">看板翻一頁前進 <input id="flip" type="number" value="141" style="width:80px"> 商店全部解鎖是 141；沒全解鎖時，收藏家固定販售的遺物每件算 3。改完自動儲存</div>
+ <div class="row mut">看板翻一頁前進 <input id="flip" type="number" value="141" style="width:80px"> 小壺開一次前進 <input id="jar" type="number" value="69" style="width:80px"> 商店全部解鎖是 141 和 69；沒全解鎖會比較少，要自己實測。改完自動儲存</div>
  <div id="hits"></div><div id="steps"></div>
  <details style="margin-top:16px"><summary>按錯了？用剛抽到的遺物找回目前位置</summary>
   <p class="mut">輸入最近一次抽到的 1 到 3 顆（照順序），從上面的「目前位置」往後找 1,000,000 格。輸入 2 顆以上比較不會認錯。</p>
@@ -125,7 +125,7 @@ function targetRow(t=[]){const d=el("div",{className:"target"},affix(t[0]),affix
   d.append(el("button",{textContent:"✕",onclick:()=>d.remove()}));return d}
 
 async function init(keep){let d;try{d=await api("init")}catch(e){if(ME==="我")throw e;ME="我";d=await api("init")}
-  NAMES=d.names;FLIP=d.flip;$("#flip").value=FLIP;document.querySelectorAll(".flip").forEach(x=>x.textContent=FLIP);
+  NAMES=d.names;FLIP=d.flip;$("#flip").value=FLIP;$("#jar").value=d.jar;document.querySelectorAll(".flip").forEach(x=>x.textContent=FLIP);
   $("#user").replaceChildren(...d.users.map(u=>el("option",{textContent:u,value:u})),el("option",{textContent:"＋ 新增使用者…",value:"+"}));$("#user").value=ME;
   if(!init.done){init.done=true;const first=!d.history.length;$("#fast").checked=!first;$("#first").hidden=!first}
   $("#affixes").replaceChildren(...NAMES.map(n=>el("option",{value:n})));
@@ -189,26 +189,35 @@ $("#find").onclick=act(async()=>{$("#steps").replaceChildren();
   const r=await api("hits",{seed:$("#seed").value,pos:+$("#pos").value,max:+$("#max").value});
   if(!r.hits.length){$("#hits").replaceChildren(el("p",{className:"big",textContent:"範圍內沒有任何目標，建議重開遊戲換種子。"}));return}
   $("#hits").replaceChildren(el("table",{},...r.hits.map(h=>el("tr",{},el("td",{textContent:h.pool+"池"}),el("td",{textContent:describe(h)}),
-    el("td",{textContent:`距離 ${(h.pos-+$("#pos").value).toLocaleString()}（最多約翻 ${Math.round((h.pos-+$("#pos").value)/FLIP).toLocaleString()} 頁）`}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
-async function showRoute(h){const r=await api("route",{seed:$("#seed").value,pos:+$("#pos").value,target:h.pos,pool:h.pool});
+    el("td",{textContent:`距離 ${(h.pos-+$("#pos").value).toLocaleString()}（最多約翻 ${Math.round((h.pos-+$("#pos").value)/FLIP).toLocaleString()} 頁）${h.best?`，約 ${h.best.cost} 王證`:h.best===null?"，太近到不了":""}`}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
+async function showRoute(h,jar=null){
+  const r=await api("route",{seed:$("#seed").value,pos:+$("#pos").value,target:h.pos,pool:h.pool,jar});
+  const choose=el("div",{className:"row"},...r.options.map((o,i)=>{
+    const tag=r.options.length<2?"唯一走法":o.jar===0?"不開小壺":i===r.options.length-1?"最省王證":"折衷";
+    return el("button",{className:o.jar===r.jar?"on":"",onclick:act(()=>showRoute(h,o.jar)),textContent:`${tag}：${o.cost} 王證${o.jar?`・小壺 ${o.jar} 次`:""}・翻 ${o.flips} 頁`})}));
   const steps=r.steps.map((s,i)=>{
-    const title=s.type==="press"?`翻頁共 ${s.count} 次`:s.type==="final"?"買 1 顆 → 目標":`買 ${s.count} 顆，關掉結果畫面回到列表`;
+    const title=s.type==="jar"?`開關小壺 ${s.count} 次`:s.type==="press"?`翻 ${s.count} 頁（總共按 ${s.count} 下）`:s.type==="final"?`買 1 顆${r.pool}池 → 目標`:`買 ${s.count} 顆${r.pool}池，關掉結果畫面回到列表`;
     const box=el("input",{type:"checkbox"}), d=el("div",{className:"step"},el("label",{className:"big"},box,` 步驟 ${i+1}：${title}`));
     box.onchange=()=>d.classList.toggle("done",box.checked);
-    if(s.type==="press"){const c=Math.floor(s.count/4);
-      d.append(el("div",{textContent:`方法 A：從第 1 頁開始，「長按 R1 到第 4 頁＋點一下 R1 回第 1 頁」做 ${c} 輪${s.count%4?"，再按 R1、L1 各 1 下":""}`}),
-        el("div",{className:"mut",textContent:`方法 B：R1、L1 輪流按，共 ${s.count/2} 組（已驗證）`}))}
+    if(s.type==="jar")d.append(el("div",{textContent:`關掉看板，到小壺打開商品列表再離開，共 ${s.count} 次，裡面不要切分頁或購買。然後重新打開看板，停在第 1 頁。`}));
+    if(s.type==="press"){const c=Math.floor(s.count/4),two=s.count%4?"，最後再按 R1、L1 各 1 下":"";
+      d.append(el("div",{textContent:s.count<=12?`慢慢按：R1、L1 輪流，共 ${s.count/2} 組（一組是 2 頁）`:`從第 1 頁開始，「長按 R1 到第 4 頁＋點一下 R1」做 ${c} 輪${two}`}));
+      if(s.count>12)d.append(el("div",{className:"mut",textContent:`或是 R1、L1 輪流按 ${s.count/2} 組（一組是 2 頁）`}))}
     (s.expect||[]).forEach((x,k)=>d.append(el("div",{className:"mut",textContent:(s.type==="final"?"應該抽到：":`核對第 ${k+1} 顆：`)+describe(x)})));
+    if(s.type==="final")d.append(el("button",{className:"go",textContent:"已拿到，接著找下一顆",onclick:act(async()=>{
+      $("#pos").value=r.next;$("#steps").replaceChildren();$("#find").click();$("#msg").textContent=`目前位置已更新為 ${r.next}（結果畫面要關掉，而且沒有再按 R1／L1）`})}));
     return d});
-  $("#steps").replaceChildren(el("h3",{textContent:`用${r.pool}池大型原石，共 ${r.relics} 顆（約 ${r.cost} 王之證）`}),
-    el("p",{className:"mut",textContent:"核對對不上就停下，用下面的「找回目前位置」。途中不要離開看板、賣遺物、出擊或休眠；其他操作是否影響亂數還沒驗證。"}),...steps)}
+  $("#steps").replaceChildren(el("h3",{textContent:describe(h)}),choose,
+    el("p",{textContent:`全部買${r.pool}池大型原石，共 ${r.relics} 顆，${r.cost} 王之證。`}),
+    el("p",{className:"mut",textContent:"出發前：停在看板的商品列表，沒有多按過 R1／L1。核對對不上就停下，用下面的「找回目前位置」再重新排路線。途中不要賣遺物、出擊或休眠。"}),...steps);
+  $("#steps").scrollIntoView({behavior:"smooth"})}
 $("#locate").onclick=act(async()=>{const nb=+$("#bought").value,rows=readRows("#lrelics");if(!nb)throw new Error("請填這次總共買了幾顆，位置才會算對");if(rows.length>nb)throw new Error("輸入的顆數比買的還多");
   const r=await api("locate",{bought:nb,seed:$("#seed").value,from:+$("#pos").value,relics:rows});
   $("#located").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.pool}池，抽到時位置 ${f.pos}（比上面填的位置多 ${f.pos-+$("#pos").value}） `,
     el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next+FLIP}`,onclick:()=>{$("#pos").value=f.next+FLIP;$("#find").click()}}))):[el("p",{textContent:"往後 1,000,000 格內找不到。請檢查種子和輸入，並確認「目前位置」沒有填得比實際位置還後面。"})]))});
 $("#user").onchange=act(async()=>{const v=$("#user").value;if(v!=="+")return setUser(v);$("#user").value=ME;
   const n=prompt("新使用者的名字（目標清單會先複製目前這份）");if(n)setUser((await api("user/add",{name:n})).name)});
-$("#flip").onchange=act(async()=>{await api("flip/save",{flip:+$("#flip").value});await init();$("#msg").textContent="已儲存看板翻頁數值"});
+for(const x of ["#flip","#jar"])$(x).onchange=act(async()=>{await api("flip/save",{flip:+$("#flip").value,jar:+$("#jar").value});await init();$("#msg").textContent="已儲存商店數值"});
 $("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="程式已結束，可以關掉這個分頁。"});
 
 const hm=s=>s==null?"計算中":s>3600?`${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分`:`${Math.max(1,Math.round(s/60))} 分鐘`;
