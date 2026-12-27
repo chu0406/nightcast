@@ -30,7 +30,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <nav>
  <button data-tab="input" class="on">1 輸入遺物</button><button data-tab="scan">2 掃描</button>
  <button data-tab="targets">3 目標清單</button><button data-tab="route">4 結果與路線</button>
- <button data-tab="hist">5 紀錄</button><button id="quit" style="margin-left:auto">結束程式</button>
+ <button data-tab="hist">5 紀錄</button><span style="margin-left:auto">使用者 <select id="user"></select></span><button id="quit">結束程式</button>
 </nav>
 <div id="msg"></div>
 <datalist id="affixes"></datalist>
@@ -44,7 +44,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
   <button id="save">只儲存 .txt</button><button class="go" id="savescan">核對完成，儲存並開始掃描</button></div>
  <div class="row" id="loadrow">讀取已存的 <select id="batches"></select><button id="load">讀取</button>
   匯入 .txt <input type="file" id="file" accept=".txt"><button id="clear">清空</button></div>
- <p class="mut">照抽到的順序輸入。<b>黃框是辨識沒把握的，一定要核對</b>；紅框表示名稱不對。詞條打幾個字就能從下拉選單挑。檔案存在 user/批次/。</p>
+ <p class="mut">照抽到的順序輸入。<b>黃框是辨識沒把握的，一定要核對</b>；紅框表示名稱不對。詞條打幾個字就能從下拉選單挑。</p>
  <div id="relics"></div>
 </section>
 
@@ -57,6 +57,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
   <input id="to" type="number" value="100" min="0" max="100" style="width:80px">%</span></div>
  <div class="row"><label><input type="checkbox" id="fast" checked> 先試快速模式，起始位置附近（前後 100 格）</label>
   <input id="at" type="number" value="4672" style="width:100px"><span class="mut">沒找到會自動改查完整範圍</span></div>
+ <p id="first" hidden><b>第一次使用</b>：還不知道這份存檔的起點，會先從種子最常出現的區段查所有起點，比平常久。找到一次之後，就會自動改用快速模式。</p>
  <div class="row">完整範圍 <input id="window" type="number" value="6500" style="width:100px">
   <label><input type="checkbox" id="gpu" checked> 使用 GPU（目前僅 Mac）</label></div>
  <div class="row"><button class="go" id="start">開始／繼續</button><button id="stop">暫停</button></div>
@@ -75,7 +76,8 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
   目前位置 <input id="pos" type="number" style="width:110px">
   往後找 <input id="max" type="number" value="40000" max="1000000" style="width:100px">
   <button class="go" id="find">找目標</button></div>
- <p class="mut">目前位置指「回到商品列表後」的位置，等於抽完後位置 + 141。</p>
+ <p class="mut">目前位置指「回到商品列表後」的位置，等於抽完後位置 + <span class="flip">141</span>。</p>
+ <div class="row mut">看板翻一頁前進 <input id="flip" type="number" value="141" style="width:80px"> 商店全部解鎖是 141；沒全解鎖時，收藏家固定販售的遺物每件算 3。改完自動儲存</div>
  <div id="hits"></div><div id="steps"></div>
  <details style="margin-top:16px"><summary>按錯了？用剛抽到的遺物找回目前位置</summary>
   <p class="mut">輸入最近一次抽到的 1 到 3 顆（照順序），從上面的「目前位置」往後找 1,000,000 格。輸入 2 顆以上比較不會認錯。</p>
@@ -86,11 +88,13 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 </main>
 <script>
 const $=s=>document.querySelector(s), TOKEN="__TOKEN__";
-let NAMES=[], shownStatus="", fresh=false, draftSeen=null, batchSeen="";
+let NAMES=[], shownStatus="", fresh=false, draftSeen=null, batchSeen="", FLIP=141;
+let ME=(()=>{try{return localStorage.user||"我"}catch{return "我"}})();
+const setUser=u=>{try{localStorage.user=u}catch{}location.reload()};
 const onPhone=!["127.0.0.1","localhost"].includes(location.hostname);
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 async function api(path,body={}){
-  const r=await fetch("/api/"+path,{method:"POST",headers:{"X-Token":TOKEN},body:JSON.stringify(body)});
+  const r=await fetch("/api/"+path,{method:"POST",headers:{"X-Token":TOKEN},body:JSON.stringify({user:ME,...body})});
   if(r.status===403){location.reload();throw new Error("程式重新啟動過，正在重新載入")}
   const j=await r.json(); if(!r.ok) throw new Error(j.error||"程式沒有回應"); return j;
 }
@@ -120,13 +124,16 @@ const describe=r=>`${r.color}｜${r.affixes.join("／")}`;
 function targetRow(t=[]){const d=el("div",{className:"target"},affix(t[0]),affix(t[1]),affix(t[2]));
   d.append(el("button",{textContent:"✕",onclick:()=>d.remove()}));return d}
 
-async function init(keep){const d=await api("init");NAMES=d.names;
+async function init(keep){let d;try{d=await api("init")}catch(e){if(ME==="我")throw e;ME="我";d=await api("init")}
+  NAMES=d.names;FLIP=d.flip;$("#flip").value=FLIP;document.querySelectorAll(".flip").forEach(x=>x.textContent=FLIP);
+  $("#user").replaceChildren(...d.users.map(u=>el("option",{textContent:u,value:u})),el("option",{textContent:"＋ 新增使用者…",value:"+"}));$("#user").value=ME;
+  if(!init.done){init.done=true;const first=!d.history.length;$("#fast").checked=!first;$("#first").hidden=!first}
   $("#affixes").replaceChildren(...NAMES.map(n=>el("option",{value:n})));
   options(d.batches,keep);if(!$("#name").value)$("#name").value=d.next;$("#photorow").hidden=!d.ocr;$("#tlist").replaceChildren(...d.targets.map(targetRow));renderHistory(d.history);
-  if(d.history.length&&!$("#seed").value){const h=d.history.at(-1);$("#at").value=h.first;$("#seed").value=h.seed;$("#pos").value=h.after+141}}
+  if(d.history.length&&!$("#seed").value){const h=d.history.at(-1);$("#at").value=h.first;$("#seed").value=h.seed;$("#pos").value=h.after+FLIP}}
 function renderHistory(list){$("#htable").replaceChildren(el("tr",{},...["時間","批次","種子","第一顆","抽完後",""].map(t=>el("th",{textContent:t}))),
   ...list.slice().reverse().map(h=>el("tr",{},...[h.time,h.batch,h.seed,h.first,h.after].map(t=>el("td",{textContent:t})),
-   el("td",{},el("button",{textContent:"查目標",onclick:()=>{$("#seed").value=h.seed;$("#pos").value=h.after+141;show("route")}})))))}
+   el("td",{},el("button",{textContent:"查目標",onclick:()=>{$("#seed").value=h.seed;$("#pos").value=h.after+FLIP;show("route")}})))))}
 
 async function shrink(file){                  // 縮小並轉正，減少傳輸
   const img=new Image();img.src=URL.createObjectURL(file);await img.decode();
@@ -164,7 +171,7 @@ $("#phone").onclick=act(async()=>showPhone(await api("phone/start")));
 $("#max").value=(()=>{try{return localStorage.max||40000}catch{return 40000}})();$("#max").onchange=()=>{try{localStorage.max=$("#max").value}catch{}};
 
 $("#save").onclick=act(async()=>{const r=await api("batch/save",{name:$("#name").value,pool:$("#pool").value,relics:readRows("#relics")});
-  await init(r.name);fresh=true;$("#msg").textContent="已存到 user/批次/"+r.name+".txt"});
+  await init(r.name);fresh=true;$("#msg").textContent="已儲存 "+r.name+".txt"});
 $("#load").onclick=act(async()=>{const n=$("#batches").value;setBatch(await api("batch/load",{name:n}));$("#name").value=n});
 $("#file").onchange=act(async e=>{const f=e.target.files[0];if(!f)return;setBatch(await api("batch/parse",{text:await f.text()}));
   $("#name").value=f.name.replace(/\.txt$/,"");e.target.value=""});
@@ -182,7 +189,7 @@ $("#find").onclick=act(async()=>{$("#steps").replaceChildren();
   const r=await api("hits",{seed:$("#seed").value,pos:+$("#pos").value,max:+$("#max").value});
   if(!r.hits.length){$("#hits").replaceChildren(el("p",{className:"big",textContent:"範圍內沒有任何目標，建議重開遊戲換種子。"}));return}
   $("#hits").replaceChildren(el("table",{},...r.hits.map(h=>el("tr",{},el("td",{textContent:h.pool+"池"}),el("td",{textContent:describe(h)}),
-    el("td",{textContent:`距離 ${(h.pos-+$("#pos").value).toLocaleString()}（最多約翻 ${Math.round((h.pos-+$("#pos").value)/141).toLocaleString()} 頁）`}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
+    el("td",{textContent:`距離 ${(h.pos-+$("#pos").value).toLocaleString()}（最多約翻 ${Math.round((h.pos-+$("#pos").value)/FLIP).toLocaleString()} 頁）`}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
 async function showRoute(h){const r=await api("route",{seed:$("#seed").value,pos:+$("#pos").value,target:h.pos,pool:h.pool});
   const steps=r.steps.map((s,i)=>{
     const title=s.type==="press"?`翻頁共 ${s.count} 次`:s.type==="final"?"買 1 顆 → 目標":`買 ${s.count} 顆，關掉結果畫面回到列表`;
@@ -198,7 +205,10 @@ async function showRoute(h){const r=await api("route",{seed:$("#seed").value,pos
 $("#locate").onclick=act(async()=>{const nb=+$("#bought").value,rows=readRows("#lrelics");if(!nb)throw new Error("請填這次總共買了幾顆，位置才會算對");if(rows.length>nb)throw new Error("輸入的顆數比買的還多");
   const r=await api("locate",{bought:nb,seed:$("#seed").value,from:+$("#pos").value,relics:rows});
   $("#located").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.pool}池，抽到時位置 ${f.pos}（比上面填的位置多 ${f.pos-+$("#pos").value}） `,
-    el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next+141}`,onclick:()=>{$("#pos").value=f.next+141;$("#find").click()}}))):[el("p",{textContent:"往後 1,000,000 格內找不到。請檢查種子和輸入，並確認「目前位置」沒有填得比實際位置還後面。"})]))});
+    el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next+FLIP}`,onclick:()=>{$("#pos").value=f.next+FLIP;$("#find").click()}}))):[el("p",{textContent:"往後 1,000,000 格內找不到。請檢查種子和輸入，並確認「目前位置」沒有填得比實際位置還後面。"})]))});
+$("#user").onchange=act(async()=>{const v=$("#user").value;if(v!=="+")return setUser(v);$("#user").value=ME;
+  const n=prompt("新使用者的名字（目標清單會先複製目前這份）");if(n)setUser((await api("user/add",{name:n})).name)});
+$("#flip").onchange=act(async()=>{await api("flip/save",{flip:+$("#flip").value});await init();$("#msg").textContent="已儲存看板翻頁數值"});
 $("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="程式已結束，可以關掉這個分頁。"});
 
 const hm=s=>s==null?"計算中":s>3600?`${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分`:`${Math.max(1,Math.round(s/60))} 分鐘`;
@@ -206,16 +216,16 @@ async function poll(){try{const s=await api("state");
   if(draftSeen===null)draftSeen=onPhone?s.draft:0;
   if(s.draft>draftSeen&&!busy){draftSeen=s.draft;const d=await api("draft/get");fill("#relics",d.relics,d.relics.length);$("#name").value="";fresh=false;await init();show("input");$("#pstat").textContent=`收到 ${d.relics.length} 顆，核對後按「儲存並開始掃描」`}
   const t=$("#status"),b=$("#bar");
-  const active=s.status==="running"||s.status==="building";
-  if(s.batch&&active&&s.batch!==batchSeen){batchSeen=s.batch;options((await api("init")).batches,s.batch)}   // 另一台開始掃描時跟著切換
+  const active=s.status==="running"||s.status==="building",mine=s.user===ME,who=mine?"":`（${s.user}的）`;
+  if(mine&&s.batch&&active&&s.batch!==batchSeen){batchSeen=s.batch;options((await api("init")).batches,s.batch)}   // 另一台開始掃描時跟著切換
   if(!active)batchSeen="";
   $("#sbatch").disabled=active;
-  if(s.status==="running"){b.value=s.percent;t.textContent=`【${s.batch}】${{hot:"優先區段",fast:"快速模式",full:"完整搜尋"}[s.phase]} ${s.percent}%，最多再 ${hm(s.eta)}`;
+  if(s.status==="running"){b.value=s.percent;t.textContent=`${who}【${s.batch}】${{hot:"優先區段",zone:"優先區段（所有起點）",fast:"快速模式",full:"完整搜尋"}[s.phase]} ${s.percent}%，最多再 ${hm(s.eta)}`;
     $("#engines").replaceChildren(...s.engines.map(e=>el("div",{textContent:e.name+"："+e.line})))}
   else{const text={idle:"尚未開始",building:"準備中（第一次要編譯）…",paused:`【${s.batch}】已暫停，再按開始會接續`,notfound:"這一段掃完沒有找到，請檢查輸入的順序、內容和新舊池",
       error:"發生錯誤："+s.message,found:`【${s.batch}】找到了！種子 ${s.seed}，抽完後在位置 ${s.after}`}[s.status];
-    t.textContent=text;$("#engines").replaceChildren();
-    if(s.status==="found"&&shownStatus!==s.seed){shownStatus=s.seed;b.value=100;$("#seed").value=s.seed;$("#pos").value=s.after+141;
+    t.textContent=who+text;$("#engines").replaceChildren();
+    if(mine&&s.status==="found"&&shownStatus!==s.seed){shownStatus=s.seed;b.value=100;$("#seed").value=s.seed;$("#pos").value=s.after+FLIP;
       await init(s.batch);show("route");$("#find").click()}}
   }catch(e){$("#status").textContent="和程式失去連線"}setTimeout(poll,1500)}
 fill("#relics",[],10);fill("#lrelics",[],3);init().then(poll).catch(e=>$("#msg").textContent=e.message);

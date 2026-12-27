@@ -9,10 +9,33 @@ import ocr
 
 ROOT = Path(__file__).resolve().parent
 CORE, BIN, USER, WORK = ROOT / "core", ROOT / "bin", ROOT / "user", ROOT / "work"
-BATCHES, TARGETS, HISTORY = USER / "批次", USER / "目標.txt", USER / "紀錄.json"
+OTHERS = ROOT / "users"          # 其他使用者；user/ 是預設使用者「我」
+ME = "我"
+CTX = threading.local()          # 這個請求（或掃描執行緒）屬於哪個使用者
+
+
+def user_dir(name=None):
+    name = name or getattr(CTX, "user", ME)
+    return USER if name == ME else OTHERS / name
+
+
+class UserPath:
+    """依目前使用者指向不同資料夾的路徑。"""
+
+    def __init__(self, name):
+        self.name_ = name
+
+    def __truediv__(self, other):
+        return user_dir() / self.name_ / other
+
+    def __getattr__(self, attr):
+        return getattr(user_dir() / self.name_, attr)
+
+
+BATCHES, TARGETS, HISTORY, SETTINGS = map(UserPath, ("批次", "目標.txt", "紀錄.json", "設定.json"))
 WINDOWS, MAC = os.name == "nt", platform.system() == "Darwin"
 SPACE = 1 << 32
-GPU_SHARE = {"hot": 0.5, "fast": 0.5, "full": 0.77}   # M3 實測：快速模式兩者相近，完整掃描 GPU 約 3.4 倍
+GPU_SHARE = {"hot": 0.5, "fast": 0.5, "zone": 0.77, "full": 0.77}   # M3 實測：快速模式兩者相近，完整掃描 GPU 約 3.4 倍
 SPAN = 100                # 快速模式：起始位置前後各查幾格（起點會隨存檔、裝備小幅變動）
 COLORS = ["紅", "藍", "黃", "綠"]
 NAMES = [l.strip() for l in (ROOT / "data" / "詞條清單.txt").read_text("utf-8").splitlines() if l.strip()]
@@ -121,6 +144,53 @@ def save_targets(rows):
     TARGETS.write_text("\n".join(out) + "\n", "utf-8")
 
 
+def users():
+    more = sorted(p.name for p in OTHERS.iterdir() if p.is_dir()) if OTHERS.exists() else []
+    return [ME] + more
+
+
+def pick_user(name):
+    name = name or ME
+    if name not in users():
+        raise ValueError(f"找不到使用者「{name}」")
+    CTX.user = name
+
+
+def add_user(name):
+    """新增使用者：目標清單先複製目前使用者的，其餘空白。"""
+    name = safe_name(name)
+    if name in users():
+        raise ValueError("已經有這個名字")
+    d = OTHERS / name
+    (d / "批次").mkdir(parents=True)
+    if TARGETS.exists():
+        (d / "目標.txt").write_text(TARGETS.read_text("utf-8-sig"), "utf-8")
+    return {"name": name}
+
+
+def flip_cost():
+    """看板翻一頁前進多少：全部解鎖是 141，沒全解鎖會比較少。"""
+    try:
+        return int(json.loads(SETTINGS.read_text("utf-8"))["flip"])
+    except (OSError, ValueError, KeyError):
+        return 141
+
+
+def all_seeds():
+    """這個使用者的種子；不到 3 個時改用所有人的（假設同機型的種子落在相近區域）。"""
+    mine = {int(h["seed"], 16) for h in history()}
+    if len(mine) >= 3:
+        return mine
+    out, me = set(), getattr(CTX, "user", ME)
+    try:
+        for u in users():
+            CTX.user = u
+            out |= {int(h["seed"], 16) for h in history()}
+    finally:
+        CTX.user = me
+    return out
+
+
 def history():
     try:
         return json.loads(HISTORY.read_text("utf-8"))
@@ -130,7 +200,7 @@ def history():
 
 def hot_zone():
     """過去找到的種子若集中在一小段，回傳前後各多 3% 的範圍，優先掃描。"""
-    seeds = {int(h["seed"], 16) for h in history()}
+    seeds = all_seeds()
     if len(seeds) < 3:
         return None
     lo, hi = min(seeds), max(seeds)
@@ -151,21 +221,23 @@ def centre_out(lo, hi, mid, step=SPACE // 100):
 
 
 def phase_ranges(cfg):
-    """各階段要掃的範圍；fast 會跳過 hot 已掃過的部分。"""
+    """各階段要掃的範圍。hot/fast 只看已知起點附近，zone/full 看所有起點；後面的階段跳過掃過的部分。"""
     a, b = cfg["from"], cfg["to"]
-    out = {"full": [[a, b]]}
+    z = hot_zone()
+    zone, rest = [], [[a, b]]
+    if z and max(a, z[0]) < min(b, z[1]):
+        lo, hi = max(a, z[0]), min(b, z[1])
+        zone, rest = centre_out(lo, hi, z[2]), [r for r in ([a, lo], [hi, b]) if r[0] < r[1]]
+    out = {"zone": zone, "full": rest}
     if cfg["fast"]:
-        out["fast"] = [[a, b]]
-        z = hot_zone()
-        if z and max(a, z[0]) < min(b, z[1]):
-            lo, hi = max(a, z[0]), min(b, z[1])
-            out["hot"] = centre_out(lo, hi, z[2])
-            out["fast"] = [r for r in ([a, lo], [hi, b]) if r[0] < r[1]]
-    return {p: out[p] for p in ("hot", "fast", "full") if out.get(p)}
+        out.update(hot=zone, fast=rest)
+    return {p: out[p] for p in ("hot", "zone", "fast", "full") if out.get(p)}
 
 
 def work_dir(batch):
     d = WORK / safe_name(batch).encode("utf-8").hex()[:60]
+    if getattr(CTX, "user", ME) != ME:
+        d = WORK / ("u-" + CTX.user.encode("utf-8").hex()[:40]) / d.name
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -221,7 +293,7 @@ class Engine:
 class Scan:
     def __init__(self):
         self.lock, self.thread, self.quit = threading.Lock(), None, threading.Event()
-        self.state = {"status": "idle"}
+        self.state, self.user = {"status": "idle"}, ME
 
     def running(self):
         return bool(self.thread and self.thread.is_alive())
@@ -238,6 +310,7 @@ class Scan:
             if not 0 <= a < b <= 100:
                 raise ValueError("掃描範圍要在 0 到 100 之間")
             self.quit.clear()
+            self.user = getattr(CTX, "user", ME)
             self.state = {"status": "building", "batch": batch}
             cfg = {"batch": batch, "from": int(a / 100 * SPACE), "to": int(b / 100 * SPACE),
                    "fast": bool(opt.get("fast", True)), "at": int(opt.get("at", 4672)),
@@ -251,7 +324,7 @@ class Scan:
             self.thread.join(20)
 
     def run(self, cfg, data):
-        es = []
+        es, CTX.user = [], self.user
         try:
             exes = engines()
             if not cfg["gpu"]:
@@ -276,7 +349,7 @@ class Scan:
                 ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
             es = [Engine(n, e, d) for n, e in sorted(exes.items(), reverse=True)]   # GPU 在前
             for phase in phases[first:]:
-                extra = ["--at", str(cfg["at"]), "--span", str(SPAN)] if phase != "full" else ["--window", str(cfg["window"])]
+                extra = ["--at", str(cfg["at"]), "--span", str(SPAN)] if phase in ("hot", "fast") else ["--window", str(cfg["window"])]
                 pending = saved["ranges"] if saved and saved["phase"] == phase else plan_[phase]
                 found = self.run_phase(phase, es, [list(r) for r in pending], extra, cfg, state_file, key,
                                        sum(y - x for x, y in plan_[phase]))
@@ -386,19 +459,21 @@ def relic(row):
 
 
 def plan(cur, target):
-    """已驗證：R1/L1 每下 141；每顆大原石 4；買完關掉結果畫面 141。
+    """已驗證：R1/L1 每下 141（全解鎖）；每顆大原石 4；買完關掉結果畫面等於再翻一次。
     看板有 4 頁，翻頁數必須是偶數才能回到有原石的同一頁。
     回傳 (翻頁次數, 每批購買顆數)；到不了回傳 None。"""
     dist = target - cur
     if dist < 0:
         return None
-    m0 = dist * pow(4, -1, 141) % 141
-    for m in (m0, m0 + 141, m0 + 282):
+    step = flip_cost()
+    for m in range(min(dist // 4, 3 * step) + 1):
+        if (dist - 4 * m) % step:
+            continue
         rest = dist - 4 * m
         if rest < 0:
             break
         batches = math.ceil(m / 10)
-        flips = rest // 141 - batches
+        flips = rest // step - batches
         if flips % 2:                                            # 多分一批，湊成偶數
             batches, flips = batches + 1, flips - 1
         if flips >= 0 and batches <= m:
@@ -411,7 +486,7 @@ def route(seed, cur, target, pool):
     p = plan(cur, target)
     if p is None:
         raise ValueError("這個目標太近或已經過了，照這些動作到不了，請選下一個")
-    flips, sizes = p
+    (flips, sizes), step = p, flip_cost()
     # 長路線拆成幾段，中間用購買來核對；最後一次翻頁之後一定留一批核對
     parts = max(1, min(len(sizes), math.ceil(flips / 200)))
     chunk = flips // parts // 4 * 4
@@ -420,10 +495,10 @@ def route(seed, cur, target, pool):
     for k in range(max(len(sizes), parts)):
         if k < parts and presses[k]:
             steps.append({"type": "press", "count": presses[k]})
-            pos += presses[k] * 141
+            pos += presses[k] * step
         if k < len(sizes):
             steps.append({"type": "buy", "count": sizes[k], "at": [pos + 4 * i for i in range(min(sizes[k], 2))]})
-            pos += 4 * sizes[k] + 141
+            pos += 4 * sizes[k] + step
     assert pos == target
     steps.append({"type": "final", "count": 1, "at": [target]})
     rows = query(["--dump", seed, 1 if pool == "舊" else 0] + [x for s in steps for x in s.get("at", [])])
@@ -435,7 +510,7 @@ def route(seed, cur, target, pool):
 
 
 # ---------------------------------------------------------------- 照片辨識與手機
-DRAFT = {"id": 0, "relics": []}          # 最近一次辨識結果，讓電腦和手機看到同一份
+DRAFTS = {}                              # 每個使用者最近一次辨識結果，讓電腦和手機看到同一份
 
 
 def ocr_tool():
@@ -535,12 +610,15 @@ class Phone:
 
 # ---------------------------------------------------------------- HTTP
 def api(path, q):
+    pick_user(q.get("user"))
+    draft = DRAFTS.setdefault(CTX.user, {"id": 0, "relics": []})
     if path == "init":
         BATCHES.mkdir(parents=True, exist_ok=True)
         return {"names": NAMES, "batches": [p.stem for p in sorted(BATCHES.glob("*.txt"), key=lambda p: p.stat().st_mtime)],
-                "targets": load_targets(), "history": history(), "windows": WINDOWS, "next": next_name(), "ocr": MAC}
+                "targets": load_targets(), "history": history(), "windows": WINDOWS, "next": next_name(), "ocr": MAC,
+                "users": users(), "flip": flip_cost()}
     if path == "state":
-        return {**SCAN.state, "draft": DRAFT["id"]}
+        return {**SCAN.state, "user": SCAN.user, "draft": draft["id"]}
     if path == "batch/load":
         return parse_batch((BATCHES / (safe_name(q["name"]) + ".txt")).read_text("utf-8-sig"))
     if path == "batch/parse":
@@ -578,10 +656,18 @@ def api(path, q):
             raise ValueError("只接受 JPEG 照片")
         return read_photo(data)
     if path == "draft/set":
-        DRAFT.update(id=DRAFT["id"] + 1, relics=q["relics"][:30])
-        return {"id": DRAFT["id"]}
+        draft.update(id=draft["id"] + 1, relics=q["relics"][:30])
+        return {"id": draft["id"]}
     if path == "draft/get":
-        return DRAFT
+        return draft
+    if path == "user/add":
+        return add_user(q["name"])
+    if path == "flip/save":
+        v = int(q["flip"])
+        if not 3 <= v <= 300:
+            raise ValueError("看板翻一頁的數字不合理，全部解鎖是 141")
+        SETTINGS.write_text(json.dumps({"flip": v}), "utf-8")
+        return {}
     raise ValueError("未知的功能")
 
 
