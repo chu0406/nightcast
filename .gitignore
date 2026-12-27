@@ -4,5 +4,5 @@ bin/*.pdb
 work/
 __pycache__/
 bin/ocr
-user/手機.json
+user/
 users/
