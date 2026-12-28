@@ -3,18 +3,18 @@
 """黑夜君臨遺物種子工具：命令列版（給 AI 助理或習慣終端機的人）。Linux、Mac 可用，需要 C 編譯器。
 
   python3 cli.py names 關鍵字
-  python3 cli.py scan 遺物.txt
+  python3 cli.py scan 遺物.txt [--minutes 1.5]
   python3 cli.py find 種子 目前位置 目標.txt [--max 2000000]
   python3 cli.py route 種子 目前位置 目標位置[舊] [目標位置 …] [--no-jar]
   python3 cli.py locate 種子 遺物.txt
 """
-import argparse, re, subprocess, sys
+import argparse, hashlib, re, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-CORE, BIN = ROOT / "core", ROOT / "bin"
+CORE, BIN, WORK = ROOT / "core", ROOT / "bin", ROOT / "work"
 SPACE = 1 << 32
-HOT = (74, 85)             # 過去 PS5 種子集中的區段（%）
+HOT, CENTRE = (74, 85), 77.2   # 過去 PS5 種子集中的區段與中心（%）
 WINDOW = (4000, 6000)      # 開遊戲後第一次購買，看過的起點約 4640～4960
 
 
@@ -60,36 +60,64 @@ def relic_lines(path):
 
 
 # ---------------------------------------------------------------- 掃種子
+def chunks():
+    """切成 0.25% 的小段：先掃常見範圍（從中間往兩邊），再掃其他。"""
+    step = SPACE // 400
+    lo, mid, hi = (int(SPACE * p / 100) for p in (HOT[0], CENTRE, HOT[1]))
+    left = [(max(lo, x - step), x) for x in range(mid, lo, -step)]
+    right = [(x, min(hi, x + step)) for x in range(mid, hi, step)]
+    hot = [c for i in range(max(len(left), len(right))) for c in left[i:i + 1] + right[i:i + 1]]
+    rest = [(x, min(SPACE, x + step)) for x in range(hi, SPACE, step)] + [(max(0, x - step), x) for x in range(lo, 0, -step)]
+    return hot, rest
+
+
+def scan_chunk(file, s, e, window, old):
+    if avx512():
+        _, out = run([build("scan_avx512"), file, s, e, *window, int(old)])
+        hits = [l.split()[1:] for l in out.splitlines() if l.startswith("FOUND")]
+        if not hits and "NONE" not in out:
+            sys.exit(out.strip())
+        return hits
+    mid, span = sum(window) // 2, (window[1] - window[0]) // 2
+    WORK.mkdir(parents=True, exist_ok=True)
+    code, out = run([build("solve"), file, "--from", s, "--to", e, "--at", mid, "--span", span], cwd=WORK)
+    if code not in (0, 2):
+        sys.exit(out.strip())
+    return re.findall(r"種子 (0x[0-9A-F]{8})，這批第一顆在位置 (\d+)", out)
+
+
 def scan(a):
     text, rows = relic_lines(a.file)
     if len(rows) < 3:
         sys.exit("至少要 3 顆，建議 5 顆")
     old = any(l.strip().startswith("池") and "舊" in l for l in text.splitlines())
-    lo, hi = (SPACE * p // 100 for p in HOT)
-    parts = [(lo, hi)] if a.hot_only else [(lo, hi), (hi, SPACE), (0, lo)]
     file = Path(a.file).resolve()
-    for s, e in parts:
-        print("掃描 %.0f%%～%.0f%% …" % (s * 100 / SPACE, e * 100 / SPACE), flush=True)
-        if avx512():
-            _, out = run([build("scan_avx512"), file, s, e, *a.window, int(old)])
-            hits = [l.split()[1:] for l in out.splitlines() if l.startswith("FOUND")]
-            if not hits and "NONE" not in out:
-                sys.exit(out.strip())
-        else:
-            mid, span = sum(a.window) // 2, (a.window[1] - a.window[0]) // 2
-            work = ROOT / "work" / "cli"
-            work.mkdir(parents=True, exist_ok=True)
-            code, out = run([build("solve"), file, "--from", s, "--to", e, "--at", mid, "--span", span], cwd=work)
-            if code not in (0, 2):
-                sys.exit(out.strip())
-            hits = re.findall(r"種子 (0x[0-9A-F]{8})，這批第一顆在位置 (\d+)", out)
+    hot, rest = chunks()
+    todo = hot if a.hot_only else hot + rest
+    key = hashlib.sha256(repr((text, a.window, HOT, CENTRE)).encode()).hexdigest()[:16]
+    WORK.mkdir(parents=True, exist_ok=True)
+    save = WORK / ("scan_%s.txt" % key)
+    done = int(save.read_text()) if save.exists() else 0
+    if done:
+        print("接續上次進度：%d／%d 段" % (done, len(todo)), flush=True)
+    t0 = time.time()
+    for i in range(done, len(todo)):
+        if a.minutes and i > done and time.time() - t0 + (time.time() - t0) / (i - done) > a.minutes * 60:
+            print("時間到，還沒找到。常見範圍掃了 %d%%。再執行一次同樣的指令會接著掃" % (min(i, len(hot)) * 100 // len(hot)))
+            sys.exit(3)
+        hits = scan_chunk(file, *todo[i], a.window, old)
         if hits:
+            save.unlink(missing_ok=True)
             for seed, pos in hits:
                 now = int(pos) + 4 * len(rows) + a.flip
                 print("種子 %s　第一顆在位置 %s　關掉抽獎結果後的位置 %d" % (seed, pos, now))
             if len(hits) > 1:
                 print("超過一個候選：請再多抽幾顆確認")
             return
+        save.write_text(str(i + 1))
+        if i + 1 == len(hot) and not a.hot_only:
+            print("常見範圍沒有，繼續掃其他範圍（約 8 倍大）…", flush=True)
+    save.unlink(missing_ok=True)
     print("沒有找到。請核對詞條、順序、新舊池；如果開遊戲後做過別的事，用 --window 0 15000 再試")
     sys.exit(2)
 
@@ -208,7 +236,8 @@ def main():
     s = p.add_subparsers(dest="cmd", required=True)
     q = s.add_parser("names"); q.add_argument("key"); q.set_defaults(f=names)
     q = s.add_parser("scan"); q.add_argument("file"); q.add_argument("--hot-only", action="store_true")
-    q.add_argument("--window", type=int, nargs=2, default=WINDOW); q.set_defaults(f=scan)
+    q.add_argument("--minutes", type=float, default=0, help="掃這麼多分鐘就停，再執行一次會接續；0＝不限")
+    q.add_argument("--window", type=int, nargs=2, default=list(WINDOW)); q.set_defaults(f=scan)
     q = s.add_parser("find"); q.add_argument("seed"); q.add_argument("pos", type=int); q.add_argument("file")
     q.add_argument("--max", type=int, default=2000000); q.set_defaults(f=find)
     q = s.add_parser("locate"); q.add_argument("seed"); q.add_argument("file")
