@@ -6,6 +6,7 @@ import base64, json, math, os, platform, re, secrets, shutil, socket, subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import cli
 import ocr
 
 ROOT = Path(__file__).resolve().parent
@@ -34,6 +35,7 @@ class UserPath:
 
 
 BATCHES, TARGETS, HISTORY, SETTINGS = map(UserPath, ("批次", "目標.txt", "紀錄.json", "設定.json"))
+DEEP_TARGETS, DEEP_INPUT = map(UserPath, ("深夜目標.json", "深夜輸入.json"))
 WINDOWS, MAC = os.name == "nt", platform.system() == "Darwin"
 SPACE = 1 << 32
 GPU_SHARE = {"hot": 0.5, "fast": 0.5, "zone": 0.77, "full": 0.77}   # M3 實測：快速模式兩者相近，完整掃描 GPU 約 3.4 倍
@@ -44,6 +46,13 @@ NAMES = list(dict.fromkeys(NAMES))
 TOKEN = secrets.token_hex(16)
 PHONE = USER / "手機.json"
 MATCHER = ocr.Matcher(NAMES)
+DEEP = {}                                # 深夜詞條：強、弱、負
+for _l in (ROOT / "data" / "深夜詞條.txt").read_text("utf-8").splitlines():
+    if _l.startswith("# "):
+        _k = DEEP.setdefault(_l[2], [])
+    elif _l.strip():
+        _k.append(_l.strip())
+DEEP_MATCHER, CURSE_MATCHER = ocr.Matcher(DEEP["強"] + DEEP["弱"]), ocr.Matcher(DEEP["負"])
 NOWINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
 
 
@@ -310,7 +319,7 @@ class Scan:
 
     def start(self, opt):
         with self.lock:
-            if self.running():
+            if self.running() or DEEP_SCAN.running():
                 raise ValueError("已經在掃描中，請先暫停")
             batch = safe_name(opt["batch"])
             data = parse_batch((BATCHES / (batch + ".txt")).read_text("utf-8-sig"))
@@ -551,6 +560,146 @@ def route(seed, cur, target, pool, jar=None):
             "from": begin, "next": target + 4 + step}
 
 
+# ---------------------------------------------------------------- 深夜（暗淡情景）：全程用暗痕
+def cli_call(fn, *args, **kw):
+    """cli.py 用 sys.exit 回報錯誤，這裡轉成一般例外。"""
+    try:
+        return fn(*args, **kw)
+    except SystemExit as e:
+        raise ValueError(str(e)) from None
+
+
+def deep_text(relics):
+    known, rows = DEEP["強"] + DEEP["弱"], []
+    for r in relics:
+        a = [x for x in r["affixes"] if x]
+        if r["color"] not in COLORS or not a:
+            raise ValueError("有遺物沒有選顏色或沒有詞條")
+        for x in a:
+            if x not in known:
+                raise ValueError(f"深夜詞條清單裡沒有「{x}」，請從下拉選單選")
+        rows.append(" | ".join([r["color"], r.get("shape") or "-"] + a))
+    return "池: 深夜\n" + "\n".join(rows) + "\n"
+
+
+class DeepScan:
+    def __init__(self):
+        self.thread, self.quit, self.proc = None, threading.Event(), None
+        self.state, self.user = {"status": "idle"}, ME
+
+    def running(self):
+        return bool(self.thread and self.thread.is_alive())
+
+    def start(self, relics):
+        if self.running() or SCAN.running():
+            raise ValueError("已經在掃描中，請先暫停")
+        if len(relics) < 3:
+            raise ValueError("至少要 3 顆，建議 5 顆")
+        text = deep_text(relics)
+        user_dir().mkdir(parents=True, exist_ok=True)
+        DEEP_INPUT.write_text(json.dumps(relics, ensure_ascii=False), "utf-8")
+        self.user = getattr(CTX, "user", ME)
+        self.quit.clear()
+        self.state = {"status": "building"}
+        self.thread = threading.Thread(target=self.run, args=(text, len(relics)), daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        self.quit.set()
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+        if self.thread:
+            self.thread.join(20)
+
+    def run(self, text, count):
+        CTX.user = self.user
+        try:
+            exe = cli_call(cli.build, "scan_deep")
+            d = work_dir("深夜")
+            (d / "input.txt").write_text(text, "utf-8")
+            hot, rest = cli.chunks()
+            todo, mark = hot + rest, d / "progress.json"
+            try:
+                saved = json.loads(mark.read_text("utf-8"))
+                i = saved["done"] if saved["text"] == text else 0
+            except (OSError, ValueError, KeyError):
+                i = 0
+            if MAC:
+                subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+            first, t0 = i, time.time()
+            while i < len(todo):
+                in_hot = i < len(hot)
+                done, total = (i, len(hot)) if in_hot else (i - len(hot), len(rest))
+                rate = (i - first) / (time.time() - t0) if i > first else 0
+                self.state = {"status": "running", "phase": "常見範圍" if in_hot else "其他範圍",
+                              "percent": round(100 * done / total, 1), "eta": int((total - done) / rate) if rate else None}
+                if self.quit.is_set():
+                    break
+                a, b = todo[i]
+                self.proc = subprocess.Popen([exe, "input.txt", str(a), str(b), *map(str, cli.WINDOW)], cwd=d,
+                                             stdout=subprocess.PIPE, **NOWINDOW)
+                out = self.proc.communicate()[0].decode("utf-8", "replace")
+                if self.quit.is_set():
+                    break
+                hits = [l.split()[1:] for l in out.splitlines() if l.startswith("FOUND")]
+                if hits:
+                    seed, pos, after = hits[0]
+                    mark.unlink(missing_ok=True)
+                    rec = {"time": time.strftime("%Y-%m-%d %H:%M"), "batch": "深夜 %d 顆" % count, "seed": seed, "first": int(pos),
+                           "after": int(after), "now": int(after) + jar_cost(), "deep": True}
+                    HISTORY.write_text(json.dumps(history() + [rec], ensure_ascii=False, indent=1), "utf-8")
+                    self.state = {"status": "found", "many": len(hits) > 1, **rec}
+                    return
+                if "NONE" not in out:
+                    raise RuntimeError(out.strip()[-300:] or "掃描程式沒有回應")
+                i += 1
+                mark.write_text(json.dumps({"text": text, "done": i}, ensure_ascii=False), "utf-8")
+            if self.quit.is_set():
+                self.state = {"status": "paused"}
+            else:
+                mark.unlink(missing_ok=True)
+                self.state = {"status": "notfound"}
+        except Exception as e:                                   # 顯示在畫面上
+            self.state = {"status": "error", "message": str(e)}
+
+
+DEEP_SCAN = DeepScan()
+
+
+def read_json(path, default):
+    try:
+        return json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def deep_find(seed, pos, far):
+    if not 1 <= far <= 5000000:
+        raise ValueError("「往後找」要在 1 到 5,000,000 之間")
+    rows = read_json(DEEP_TARGETS, [])
+    if not rows:
+        raise ValueError("還沒有深夜目標，請先新增並儲存")
+    lines = []
+    for t in rows:
+        bad = " | 不要: " + ", ".join(t["bad"]) if t["bad"] else ""
+        lines.append("深夜 | %s | %s%s" % ("".join(t["colors"]) or "任意", " | ".join(t["affixes"]), bad))
+    d = work_dir("深夜")
+    (d / "targets.txt").write_text("\n".join(lines) + "\n", "utf-8")
+    code, out = cli.run([cli_call(cli.build, "deep"), "find", seed, pos, far, d / "targets.txt"])
+    if code:
+        raise ValueError(out.strip()[-300:])
+    hits = [r for r in (l.split("|") for l in out.splitlines()) if r[0] == "HIT"]
+    return {"total": len(hits), "hits": [{"no": int(r[1]), "shop": "收藏家" if r[2] == "收藏家" else "小壺", "pos": int(r[3]), "size": r[4],
+                                          "color": r[5], "shape": r[6], "text": r[7]} for r in hits[:80]]}
+
+
+def murk_route(seed, cur, kind, target, in_jar):
+    r = cli_call(cli.murk_route, seed, cur, kind, target, flip_cost(), jar_cost(), 15, in_jar)
+    if not r:
+        raise ValueError("這個目標太近或已經過了，請選下一個")
+    return r
+
+
 # ---------------------------------------------------------------- 照片辨識與手機
 DRAFTS = {}                              # 每個使用者最近一次辨識結果，讓電腦和手機看到同一份
 
@@ -571,13 +720,13 @@ def ocr_tool():
 OCR_LOCK = threading.Lock()
 
 
-def read_photo(data):
+def read_photo(data, deep=False):
     WORK.mkdir(exist_ok=True)
     pic = WORK / ("photo-%s.jpg" % secrets.token_hex(6))
     try:
         pic.write_bytes(data)
         with OCR_LOCK:
-            r = subprocess.run([str(ocr_tool()), str(ROOT / "data" / "詞條清單.txt"), str(pic)],
+            r = subprocess.run([str(ocr_tool()), str(ROOT / "data" / ("深夜詞條.txt" if deep else "詞條清單.txt")), str(pic)],
                                capture_output=True, timeout=60)
         if r.returncode:
             raise RuntimeError("照片辨識失敗：" + r.stderr.decode("utf-8", "replace")[-300:])
@@ -588,7 +737,7 @@ def read_photo(data):
         p = row.split("\t")
         if len(p) == 5:
             lines.append((p[0], *map(float, p[1:])))
-    return ocr.parse(lines, MATCHER)
+    return ocr.parse_deep(lines, DEEP_MATCHER, CURSE_MATCHER) if deep else ocr.parse(lines, MATCHER)
 
 
 def next_name():
@@ -699,7 +848,42 @@ def api(path, q):
         data = base64.b64decode(q["image"])
         if not data.startswith(b"\xff\xd8"):
             raise ValueError("只接受 JPEG 照片")
-        return read_photo(data)
+        return read_photo(data, bool(q.get("deep")))
+    if path == "deep/init":
+        return {"names": DEEP["強"] + DEEP["弱"], "strong": DEEP["強"], "curses": DEEP["負"], "targets": read_json(DEEP_TARGETS, []),
+                "relics": read_json(DEEP_INPUT, []), "windows": WINDOWS}
+    if path == "deep/targets":
+        rows = []
+        for t in q["rows"]:
+            a = [x for x in t["affixes"] if x]
+            for x in a:
+                if x not in DEEP["強"] + DEEP["弱"]:
+                    raise ValueError(f"深夜詞條清單裡沒有「{x}」，請從下拉選單選")
+            if a:
+                rows.append({"affixes": a[:3], "colors": [c for c in t["colors"] if c in COLORS], "bad": [b for b in t["bad"] if b in DEEP["負"]]})
+        user_dir().mkdir(parents=True, exist_ok=True)
+        DEEP_TARGETS.write_text(json.dumps(rows, ensure_ascii=False), "utf-8")
+        return {}
+    if path == "deep/scan":
+        DEEP_SCAN.start(q["relics"])
+        return {}
+    if path == "deep/stop":
+        DEEP_SCAN.stop()
+        return {}
+    if path == "deep/state":
+        return {**DEEP_SCAN.state, "user": DEEP_SCAN.user}
+    if path == "deep/find":
+        return deep_find(parse_seed(q["seed"]), int(q["pos"]), int(q["max"]))
+    if path == "murk/route":
+        if q["kind"] not in cli.KINDS:
+            raise ValueError("未知的目標種類")
+        return murk_route(parse_seed(q["seed"]), int(q["pos"]), q["kind"], int(q["target"]), bool(q.get("in_jar")))
+    if path == "deep/locate":
+        d = work_dir("深夜")
+        (d / "locate.txt").write_text(deep_text(q["relics"]), "utf-8")
+        _, out = cli.run([cli_call(cli.build, "scan_deep"), d / "locate.txt", "locate", parse_seed(q["seed"]), max(0, int(q["from"])), int(q["from"]) + 2000000])
+        return {"found": [{"shop": "小壺" if w == "jar" else "收藏家", "pos": int(p), "next": int(e) + (jar_cost() if w == "jar" else flip_cost())}
+                          for w, p, e in (l.split()[1:] for l in out.splitlines() if l.startswith("AT"))]}
     if path == "draft/set":
         draft.update(id=draft["id"] + 1, relics=q["relics"][:30])
         return {"id": draft["id"]}
@@ -758,6 +942,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, json.dumps(out).encode())
             if path == "quit":
                 SCAN.stop()
+                DEEP_SCAN.stop()
                 self.reply(200, b"{}")
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return

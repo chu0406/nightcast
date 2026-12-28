@@ -92,3 +92,67 @@ def parse(lines, matcher):
     bottom = max([y + h for t, x, y, w, h in lines if t in body] or [top])
     return {"color": color, "crop": [x0, top, bottom], "affixes": [p[0] if k else "" for p, k in zip(parts, ok)],
             "doubt": [not k or p[1] < 0.88 or p[2] < 0.05 for p, k in zip(parts, ok)]}
+
+
+SIZES = {"遼闊": 3, "端正": 2, "細膩": 1}
+
+
+def parse_deep(lines, matcher, curses):
+    """深夜（暗淡情景）遺物：顏色、1～3 條正面詞條。負面效果只用來排除，不回傳。"""
+    lines = sorted(lines, key=lambda l: l[2] + l[4] / 2)
+    color, size, top, x0 = "", 0, None, 0
+    for text, x, y, w, h in lines:
+        t = norm(text)
+        if "情景" in t or "暗淡" in t:
+            for word, c in COLOR_WORDS.items():
+                if any(ch in t for ch in norm(word)):
+                    color, top, x0 = c, y + h / 2, x
+            for word, n in SIZES.items():
+                if any(ch in t for ch in norm(word)):
+                    size = n
+    if top is None:
+        return {"color": "", "affixes": ["", "", ""], "doubt": [True] * 3, "error": "找不到遺物名稱，請重拍"}
+    body, used = [], []
+    for text, x, y, w, h in lines:
+        if y + h / 2 <= top + 1e-6 or x + w < x0:
+            continue
+        if re.search(r"關閉|登記|移除喜|賣出|关闭|卖出", text):
+            break
+        for part in re.split(r"[|｜│丨]", text):
+            if len(norm(part)) < 3:
+                continue
+            e, c = matcher.best(part), curses.best(part)
+            if c[1] >= 0.6 and c[1] > e[1]:                # 負面效果
+                continue
+            body.append(part)
+            used.append(y + h)
+    want, n = size or 3, min(len(body), 7)
+    body, cache = body[:n], {}
+
+    def score(i, j):
+        if (i, j) not in cache:
+            cache[i, j] = matcher.best("".join(body[i:j]))
+        return cache[i, j]
+
+    def split(i, left):                                      # 每條 1～2 行
+        if not left:
+            return -0.15 * (n - i), []
+        out = (-9.0, [])
+        for j in (i + 1, i + 2):
+            if j <= n:
+                r = split(j, left - 1)
+                s = score(i, j)
+                if s[1] + r[0] > out[0]:
+                    out = (s[1] + r[0], [s] + r[1])
+        return out
+
+    counts = [size] if size else [1, 2, 3]
+    parts = max((split(0, k) for k in counts if k <= n), key=lambda r: r[0] / max(len(r[1]), 1), default=(0, []))[1]
+    ok = [bool(p[0]) and p[1] >= 0.45 for p in parts]
+    aff = [p[0] if k else "" for p, k in zip(parts, ok)]
+    doubt = [not k or p[1] < 0.88 or p[2] < 0.05 for p, k in zip(parts, ok)]
+    if len(aff) < want:                                      # 少讀到：留空並標黃
+        doubt += [True] * (want - len(aff))
+        aff += [""] * (want - len(aff))
+    return {"color": color, "affixes": aff + [""] * (3 - len(aff)), "doubt": doubt + [False] * (3 - len(doubt)),
+            "crop": [x0, top, max(used or [top])]}
