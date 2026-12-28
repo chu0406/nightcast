@@ -4,7 +4,12 @@
 
 ## 啟動
 - **Mac**：雙擊 `啟動.command`。第一次被系統擋下時，改在終端機執行一次 `bash 啟動.command`。需要 Xcode Command Line Tools。
-- **Windows**：安裝 Python 3（安裝時勾選 Add to PATH），雙擊 `啟動.bat`。掃描程式已附在 `bin/solve.exe`（需支援 AVX2 的 CPU）。
+- **Windows**：安裝 Python 3（安裝時勾選 Add to PATH），雙擊 `啟動.bat`。再照下面編譯一次掃描程式（需支援 AVX2 的 CPU），在專案資料夾開啟命令提示字元執行：
+  ```
+  py -3 -m pip install ziglang
+  mkdir bin
+  py -3 -m ziglang cc -target x86_64-windows-gnu -O3 -mcpu=x86_64_v3 core/solve.c -o bin/solve.exe
+  ```
 
 ## 使用順序
 1. 重開遊戲，直接到收藏家看板買 10 顆新池大型原石。
@@ -38,4 +43,7 @@
 - 過去的種子集中在 75%～80%，程式會依「紀錄」自動先掃那一段。
 - Windows 版目前只用 CPU；NVIDIA GPU 版尚未製作。
 - 只支援收藏家看板的三詞條大型原石。
-- 詞條權重資料來自 ip1259/Elden-Ring-Nightreign-Legal-Relic-Generator（v1.03.2+DLC）；原理參考 Smiunion/Omnitreign。公開發布前請先確認授權並註明出處。
+
+## 授權與出處
+GPL-3.0，全文見 `LICENSE`。資料來源、第三方授權、致謝與免責聲明見 [NOTICE.md](NOTICE.md)。
+這是玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 無關。

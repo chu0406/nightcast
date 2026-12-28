@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 /* Nightreign relic seed finder.  cc -O3 -mcpu=native -pthread solve.c -o solve */
 #include <stdint.h>
 #include <stdio.h>

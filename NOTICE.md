@@ -1,0 +1,22 @@
+# 出處與聲明
+
+## 授權
+本專案以 GNU General Public License v3.0 釋出，全文見 `LICENSE`。
+Copyright (C) 2026 本專案作者
+
+## 使用到的資料與程式
+| 內容 | 來源 | 授權 |
+|---|---|---|
+| 詞條名稱、權重與互斥群組（`core/data.h`、`core/msl.h`、`data/詞條清單.txt`） | [ip1259/elden-ring-nightreign-legal-relic-generator](https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator)，經整理轉換格式 | GPL-3.0 |
+| QR code 產生器（`data/qrcode.js`） | [qrcode-generator](http://www.d-project.com/)，Copyright (c) 2009 Kazuhiko Arase | MIT |
+| 亂數演算法 | SFMT19937（Mutsuo Saito、Makoto Matsumoto），本專案自行實作 | — |
+
+## 致謝
+「由遺物結果推算亂數位置，再規劃路線」的做法，參考自 Smillick 的 [Omnitreign](https://github.com/Smiunion/Omnitreign)。
+本專案的程式為自行撰寫，未包含 Omnitreign 的程式碼，也與其作者無隸屬關係。
+
+## 免責聲明
+- 本專案是玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 皆無關聯，也未獲其認可或贊助。
+- 遊戲名稱、商標、詞條文字與遊戲資料的權利屬於各自的權利人。
+- 本工具不修改、不讀取遊戲程式或存檔。是否符合遊戲與平台的使用條款，請使用者自行判斷。
+- 本軟體按現狀提供，不附帶任何擔保；預測可能因遊戲更新或操作失誤而失準，消耗的遊戲資源由使用者自行承擔。

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """黑夜君臨遺物種子工具：本機網頁介面。平常只開在 127.0.0.1；開啟「連接手機」後，同一個 Wi-Fi 的手機
 可用含密鑰的網址連入。不連外網。"""
 import base64, json, math, os, platform, re, secrets, shutil, socket, subprocess, sys, threading, time, webbrowser
@@ -53,7 +54,7 @@ def engines():
     if WINDOWS:
         exe = BIN / "solve.exe"
         if not exe.exists():
-            raise RuntimeError("找不到 bin/solve.exe")
+            raise RuntimeError("找不到 bin/solve.exe，請先照 README 的「啟動」編譯一次")
         return {"CPU": exe}
     newest = max(p.stat().st_mtime for p in CORE.iterdir())
     out = {}

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 /* GPU (Metal) seed search.
    clang -O3 -fobjc-arc -framework Foundation -framework Metal solve_gpu.m -o solve_gpu */
 #import <Foundation/Foundation.h>

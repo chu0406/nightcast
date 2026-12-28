@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 static const char *MSL_LINES[] = {
 "#include <metal_stdlib>\n",
 "using namespace metal;\n",

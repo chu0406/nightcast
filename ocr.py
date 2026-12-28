@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """把遺物結果照片的 OCR 文字行，對應成顏色和三個詞條。只在本機執行。"""
 import difflib, re, unicodedata
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // 用 macOS 內建的 Vision 辨識圖片文字。用法：ocr 詞條清單.txt 圖片
 // 每行輸出：文字<TAB>x<TAB>y<TAB>寬<TAB>高（0~1，左上角為原點）
 #import <Foundation/Foundation.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only. Data: ip1259/elden-ring-nightreign-legal-relic-generator */
 #define NNAMES 340
 static const char *NAMES[NNAMES]={
 "生命力＋１",

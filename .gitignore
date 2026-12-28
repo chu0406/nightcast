@@ -1,8 +1,5 @@
-bin/solve
-bin/solve_gpu
-bin/*.pdb
+bin/
 work/
 __pycache__/
-bin/ocr
 user/
 users/
