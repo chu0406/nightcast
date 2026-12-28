@@ -673,6 +673,24 @@ def read_json(path, default):
         return default
 
 
+def with_jar(seed, pos, far, hits):
+    """加上小壺普通情景原石（600 暗痕）買得到的目標；和收藏家同一顆時只留小壺的。"""
+    rows = [t for t in ([x for x in r if x] for r in load_targets()) if t]
+    if not rows:
+        return hits
+    d = work_dir("小壺目標")
+    (d / "targets.txt").write_text("".join("目標 | 任意 | %s\n" % " | ".join(t) for t in rows[:64]), "utf-8")
+    code, out = cli.run([cli_call(cli.build, "find"), seed, pos, far, d / "targets.txt"])
+    if code:
+        raise ValueError(out.strip()[-300:])
+    jar = {}
+    for r in (l.split("|") for l in out.splitlines()):
+        if r[0] == "HIT" and r[2] == "壺":
+            jar[int(r[3])] = {"pool": "小壺", "pos": int(r[3]), "color": r[4], "affixes": r[5:]}
+    keep = [h for h in hits if not (h["pool"] == "新" and len(jar.get(h["pos"], {}).get("affixes", [])) == 3)]
+    return sorted(keep + list(jar.values()), key=lambda h: h["pos"])
+
+
 def deep_find(seed, pos, far):
     if not 1 <= far <= 5000000:
         raise ValueError("「往後找」要在 1 到 5,000,000 之間")
@@ -835,7 +853,8 @@ def api(path, q):
             raise ValueError("「往後找」要在 1 到 1,000,000 之間")
         rows = query(["--hits", parse_seed(q["seed"]), int(q["pos"])], max_dist=far)
         hits = [relic(r) for r in rows if r[0] == "HIT"]
-        for h in hits[:60]:
+        hits = with_jar(parse_seed(q["seed"]), int(q["pos"]), far, hits)
+        for h in [h for h in hits[:60] if h["pool"] != "小壺"]:
             h["best"] = pick(options(int(q["pos"]), h["pos"]))
         return {"hits": hits}
     if path == "route":
@@ -888,6 +907,17 @@ def api(path, q):
         return murk_route(parse_seed(q["seed"]), int(q["pos"]), q["kind"], int(q["target"]), bool(q.get("in_jar")))
     if path == "deep/locate":
         d = work_dir("深夜")
+        if q.get("kind") == "普通":
+            rows = [[r["color"]] + [x for x in r["affixes"] if x] for r in q["relics"]]
+            for r in rows:
+                if r[0] not in COLORS or len(r) < 2 or any(x not in NAMES for x in r[1:]):
+                    raise ValueError("顏色或詞條沒填好，請從下拉選單選")
+            if not rows:
+                raise ValueError("請至少輸入 1 顆")
+            (d / "locate.txt").write_text("\n".join(" | ".join(r) for r in rows) + "\n", "utf-8")
+            _, out = cli.run([cli_call(cli.build, "jar"), "locate", parse_seed(q["seed"]), max(0, int(q["from"])), int(q["from"]) + 2000000, d / "locate.txt"])
+            return {"found": [{"shop": "小壺", "pos": int(l.split()[2]), "next": int(l.split()[3]) + jar_cost()}
+                              for l in out.splitlines() if l.startswith("AT")][:20]}
         (d / "locate.txt").write_text(deep_text(q["relics"]), "utf-8")
         _, out = cli.run([cli_call(cli.build, "scan_deep"), d / "locate.txt", "locate", parse_seed(q["seed"]), max(0, int(q["from"])), int(q["from"]) + 2000000])
         return {"found": [{"shop": "小壺" if w == "jar" else "收藏家", "pos": int(p), "next": int(e) + (jar_cost() if w == "jar" else flip_cost())}

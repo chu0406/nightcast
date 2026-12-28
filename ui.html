@@ -78,7 +78,8 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
   目前位置 <input id="pos" type="number" style="width:110px">
   往後找 <input id="max" type="number" value="40000" max="1000000" style="width:100px">
   <button class="go" id="find">找目標</button></div>
- <p class="mut">目前位置指「回到商品列表後」的位置，等於抽完後位置 + <span class="flip">141</span>。</p>
+ <div class="row"><label><input type="checkbox" id="injar2"> 現在停在小壺的商品列表（結果畫面已關掉）</label></div>
+ <p class="mut">目前位置指「回到商品列表後」的位置，等於抽完後位置 + <span class="flip">141</span>（在小壺買的是 + 69）。標「小壺」的在小壺買普通「情景原石」就能抽到，一顆 600 暗痕。</p>
  <div class="row mut">看板翻一頁前進 <input id="flip" type="number" value="141" style="width:80px"> 小壺開一次前進 <input id="jar" type="number" value="69" style="width:80px"> 商店全部解鎖是 141 和 69；沒全解鎖會比較少，要自己實測。改完自動儲存</div>
  <div id="hits"></div><div id="steps"></div>
  <details style="margin-top:16px"><summary>按錯了？用剛抽到的遺物找回目前位置</summary>
@@ -103,8 +104,9 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
   往後找 <input id="dmax" type="number" value="1000000" max="5000000" style="width:120px"><button class="go" id="dfind">找目標</button></div>
  <div class="row"><label><input type="checkbox" id="injar"> 現在停在小壺的商品列表（結果畫面已關掉）</label></div>
  <div id="dhits"></div><div id="dsteps"></div>
- <details style="margin-top:16px"><summary>核對不上？用剛抽到的暗淡遺物找回目前位置</summary>
-  <p class="mut">把剛才同一次買的暗淡遺物<b>全部</b>照順序輸入，從上面的「目前位置」往後找 2,000,000 格。</p>
+ <details style="margin-top:16px"><summary>核對不上？用剛在小壺抽到的遺物找回目前位置</summary>
+  <div class="row">剛才買的是 <select id="dlkind"><option value="普通">情景原石（普通）</option><option value="深夜">暗淡情景原石</option></select></div>
+  <p class="mut">把剛才同一次買的<b>全部</b>照順序輸入，從上面的「目前位置」往後找 2,000,000 格。</p>
   <div id="dlrelics"></div><button id="dlocate">找位置</button><div id="dlocated"></div></details>
 </section>
 
@@ -157,8 +159,11 @@ async function init(keep){let d;try{d=await api("init")}catch(e){if(ME==="我")t
   options(d.batches,keep);if(!$("#name").value)$("#name").value=d.next;$("#photorow").hidden=!d.ocr;$("#tlist").replaceChildren(...d.targets.map(targetRow));renderHistory(d.history);
   const plain=d.history.filter(h=>!h.deep);if(plain.length)$("#at").value=plain.at(-1).first;
   if(d.history.length&&!$("#seed").value){const h=d.history.at(-1);useSeed(h)}}
+const setJar=v=>{$("#injar").checked=$("#injar2").checked=v};
+for(const x of ["#injar","#injar2"])$(x).onchange=e=>setJar(e.target.checked);
+for(const [a,b] of [["#seed","#dseed"],["#pos","#dpos"]]){$(a).oninput=()=>$(b).value=$(a).value;$(b).oninput=()=>$(a).value=$(b).value}   // 兩個分頁共用同一個種子與位置
 const nowAt=h=>h.now??h.after+FLIP;
-function useSeed(h){$("#seed").value=$("#dseed").value=h.seed;$("#pos").value=$("#dpos").value=nowAt(h);$("#injar").checked=!!h.deep}
+function useSeed(h){$("#seed").value=$("#dseed").value=h.seed;$("#pos").value=$("#dpos").value=nowAt(h);setJar(!!h.deep)}
 function renderHistory(list){$("#htable").replaceChildren(el("tr",{},...["時間","批次","種子","第一顆","抽完後",""].map(t=>el("th",{textContent:t}))),
   ...list.slice().reverse().map(h=>el("tr",{},...[h.time,h.batch,h.seed,h.first,h.after].map(t=>el("td",{textContent:t})),
    el("td",{},el("button",{textContent:"查目標",onclick:()=>{useSeed(h);show(h.deep?"deep":"route")}})))))}
@@ -218,9 +223,10 @@ $("#tsave").onclick=act(async()=>{await api("targets/save",{rows:[...$("#tlist")
 $("#find").onclick=act(async()=>{$("#steps").replaceChildren();
   const r=await api("hits",{seed:$("#seed").value,pos:+$("#pos").value,max:+$("#max").value});
   if(!r.hits.length){$("#hits").replaceChildren(el("p",{className:"big",textContent:"範圍內沒有任何目標，建議重開遊戲換種子。"}));return}
-  $("#hits").replaceChildren(el("table",{},...r.hits.map(h=>el("tr",{},el("td",{textContent:h.pool+"池"}),el("td",{textContent:describe(h)}),
-    el("td",{textContent:`距離 ${(h.pos-+$("#pos").value).toLocaleString()}（最多約翻 ${Math.round((h.pos-+$("#pos").value)/FLIP).toLocaleString()} 頁）${h.best?`，約 ${h.best.cost} 王證`:h.best===null?"，太近到不了":""}`}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
+  $("#hits").replaceChildren(el("table",{},...r.hits.map(h=>el("tr",{},el("td",{textContent:h.pool==="小壺"?"小壺":h.pool+"池"}),el("td",{textContent:describe(h)}),
+    el("td",{textContent:`距離 ${(h.pos-+$("#pos").value).toLocaleString()}（最多約翻 ${Math.round((h.pos-+$("#pos").value)/FLIP).toLocaleString()} 頁）${h.pool==="小壺"?"，600 暗痕":$("#injar").checked?"，5 王證，補位置用暗痕":h.best?`，約 ${h.best.cost} 王證`:h.best===null?"，太近到不了":""}`}),el("td",{},el("button",{textContent:"排路線",onclick:act(()=>showRoute(h))}))))))});
 async function showRoute(h,jar=null){
+  if(h.pool==="小壺"||$("#injar").checked)return murkSteps("#steps",await api("murk/route",{seed:$("#seed").value,pos:+$("#pos").value,target:h.pos,kind:h.pool==="小壺"?"小壺普通":h.pool,in_jar:$("#injar").checked}),"#pos",()=>$("#find").click());
   const r=await api("route",{seed:$("#seed").value,pos:+$("#pos").value,target:h.pos,pool:h.pool,jar});
   const choose=el("div",{className:"row"},...r.options.map((o,i)=>{
     const tag=r.options.length<2?"唯一走法":o.jar===0?"不開小壺":i===r.options.length-1?"最省王證":"折衷";
@@ -237,7 +243,7 @@ async function showRoute(h,jar=null){
       if(s.count>12)d.append(el("div",{className:"mut",textContent:`或是 R1、L1 輪流按 ${s.count/2} 組（一組是 2 頁）`}))}
     (s.expect||[]).forEach((x,k)=>d.append(el("div",{className:"mut",textContent:(s.type==="final"?"應該抽到：":`核對第 ${k+1} 顆：`)+describe(x)})));
     if(s.type==="final")d.append(el("button",{className:"go",textContent:"已拿到，接著找下一顆",onclick:act(async()=>{
-      $("#pos").value=r.next;$("#steps").replaceChildren();$("#find").click();$("#msg").textContent=`目前位置已更新為 ${r.next}（結果畫面要關掉，而且沒有再按 R1／L1）`})}));
+      $("#pos").value=$("#dpos").value=r.next;setJar(false);$("#steps").replaceChildren();$("#find").click();$("#msg").textContent=`目前位置已更新為 ${r.next}（結果畫面要關掉，而且沒有再按 R1／L1）`})}));
     return d});
   $("#steps").replaceChildren(el("h3",{textContent:describe(h)}),choose,
     el("p",{textContent:`全部買${r.pool}池大型原石，共 ${r.relics} 顆，${r.cost} 王之證。`}),
@@ -246,7 +252,7 @@ async function showRoute(h,jar=null){
 $("#locate").onclick=act(async()=>{const nb=+$("#bought").value,rows=readRows("#lrelics");if(!nb)throw new Error("請填這次總共買了幾顆，位置才會算對");if(rows.length>nb)throw new Error("輸入的顆數比買的還多");
   const r=await api("locate",{bought:nb,seed:$("#seed").value,from:+$("#pos").value,relics:rows});
   $("#located").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.pool}池，抽到時位置 ${f.pos}（比上面填的位置多 ${f.pos-+$("#pos").value}） `,
-    el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next+FLIP}`,onclick:()=>{$("#pos").value=f.next+FLIP;$("#find").click()}}))):[el("p",{textContent:"往後 1,000,000 格內找不到。請檢查種子和輸入，並確認「目前位置」沒有填得比實際位置還後面。"})]))});
+    el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next+FLIP}`,onclick:()=>{$("#pos").value=$("#dpos").value=f.next+FLIP;setJar(false);$("#find").click()}}))):[el("p",{textContent:"往後 1,000,000 格內找不到。請檢查種子和輸入，並確認「目前位置」沒有填得比實際位置還後面。"})]))});
 $("#user").onchange=act(async()=>{const v=$("#user").value;if(v!=="+")return setUser(v);$("#user").value=ME;
   const n=prompt("新使用者的名字（目標清單會先複製目前這份）");if(n)setUser((await api("user/add",{name:n})).name)});
 for(const x of ["#flip","#jar"])$(x).onchange=act(async()=>{await api("flip/save",{flip:+$("#flip").value,jar:+$("#jar").value});await init();$("#msg").textContent="已儲存商店數值"});
@@ -291,7 +297,7 @@ const dtargets=()=>[...$("#dtargets").children].map(d=>({affixes:[...d.querySele
   colors:[...d.querySelectorAll(".col-c:checked")].map(x=>x.value),bad:[...d.querySelectorAll(".bad-c:checked")].map(x=>x.value)}));
 async function dinit(){const d=await api("deep/init");dold=d.old;ddraft=d.draft;DN=d.names;DC=d.curses;DS=new Set(d.strong);
   $("#daffixes").replaceChildren(...DN.map(n=>el("option",{value:n,label:DS.has(n)?"★ 強詞條":""})));
-  $("#dtargets").replaceChildren(...(d.targets.length?d.targets:[undefined]).map(t=>dtarget(t)));dfill("#drelics",d.relics,Math.max(5,d.relics.length));dfill("#dlrelics",[],3)}
+  $("#dtargets").replaceChildren(...(d.targets.length?d.targets:[undefined]).map(t=>dtarget(t)));dfill("#drelics",d.relics,Math.max(5,d.relics.length));dlrows()}
 $("#dtadd").onclick=()=>$("#dtargets").append(dtarget());
 $("#dtsave").onclick=act(async()=>{await api("deep/targets",{rows:dtargets()});$("#msg").textContent="深夜目標已儲存"});
 $("#dclear").onclick=act(async()=>{dfill("#drelics",[],5);$("#dpstat").textContent="";dold=false;ddraft=(await api("deep/draft",{relics:[]})).id});
@@ -318,10 +324,11 @@ function murkSteps(box,r,posBox,again){
     el("p",{className:"mut",textContent:"出發前：結果畫面已關掉，之後沒有多做任何操作。核對不上就停下，用「找回目前位置」重新排。途中不要出擊、休眠或關遊戲。"}),
     ...r.steps.map((s,i)=>{const b=el("input",{type:"checkbox"}),d=el("div",{className:"step"},el("label",{className:"big"},b,` ${i+1}. ${s.do}`));b.onchange=()=>d.classList.toggle("done",b.checked);
       (s.expect||[]).forEach((x,k)=>d.append(el("div",{className:"mut",textContent:(s.final?"應該是：":`第 ${k+1} 顆應該是：`)+x})));
-      if(s.final)d.append(el("button",{className:"go",textContent:"已拿到，接著找下一顆",onclick:()=>{$("#pos").value=$("#dpos").value=r.next;$("#injar").checked=r.in_jar;$(box).replaceChildren();again();$("#msg").textContent=`目前位置已更新為 ${r.next}（結果畫面要關掉）`}}));return d}));
+      if(s.final)d.append(el("button",{className:"go",textContent:"已拿到，接著找下一顆",onclick:()=>{$("#pos").value=$("#dpos").value=r.next;setJar(r.in_jar);$(box).replaceChildren();again();$("#msg").textContent=`目前位置已更新為 ${r.next}（結果畫面要關掉）`}}));return d}));
   $(box).scrollIntoView({behavior:"smooth"})}
-$("#dlocate").onclick=act(async()=>{$("#dlocated").textContent="尋找中…";const r=await api("deep/locate",{seed:$("#dseed").value,from:+$("#dpos").value,relics:dread("#dlrelics")});
-  $("#dlocated").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.shop}，抽到時位置 ${f.pos} `,el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next}`,onclick:()=>{$("#dpos").value=$("#pos").value=f.next;$("#injar").checked=f.shop==="小壺";$("#dfind").click()}}))):[el("p",{textContent:"往後 2,000,000 格內找不到。請核對輸入和種子。"})]))});
+const dlrows=()=>$("#dlkind").value==="深夜"?dfill("#dlrelics",[],3):fill("#dlrelics",[],3);$("#dlkind").onchange=dlrows;
+$("#dlocate").onclick=act(async()=>{$("#dlocated").textContent="尋找中…";const r=await api("deep/locate",{seed:$("#dseed").value,from:+$("#dpos").value,relics:dread("#dlrelics"),kind:$("#dlkind").value});
+  $("#dlocated").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.shop}，抽到時位置 ${f.pos} `,el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next}`,onclick:()=>{$("#dpos").value=$("#pos").value=f.next;setJar(f.shop==="小壺");$("#dfind").click()}}))):[el("p",{textContent:"往後 2,000,000 格內找不到。請核對輸入和種子。"})]))});
 async function dpoll(){try{const s=await api("deep/state"),mine=s.user===ME||s.status==="idle",t=$("#dstatus");
   if(s.draft>ddraft&&!busy){ddraft=s.draft;const d=await api("deep/draft");dfill("#drelics",d.relics,Math.max(5,d.relics.length));dold=false;$("#dpstat").textContent=d.relics.length?`收到 ${d.relics.length} 顆，請核對`:""}
   live("deep",s.status==="running"?`深夜種子掃描中：${s.phase} ${s.percent}%`:s.status==="building"?"深夜準備掃描…":"");

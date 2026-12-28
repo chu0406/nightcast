@@ -144,7 +144,7 @@ def find(a):
     kinds = {l.split("|")[0].strip() for l in text.splitlines() if "|" in l}
     if not kinds & {"目標", "深夜"}:
         sys.exit("沒有目標。每行寫成：目標 | 顏色 | 詞條 | …　或　深夜 | 顏色 | 詞條 | … | 不要: 負面, 負面")
-    rows = []
+    rows, in_jar = [], set()
     if "目標" in kinds:
         code, out = run([build("find"), seed, a.pos, a.max, file])
         if code:
@@ -152,7 +152,12 @@ def find(a):
         for l in out.splitlines():
             if l.startswith("HIT"):
                 r = l.split("|")
-                rows.append((int(r[3]), "普通%s" % r[1], r[3] + ("舊" if r[2] == "舊" else ""), "5 王證", r[4], "｜".join(r[5:])))
+                if r[2] == "壺":
+                    rows.append((int(r[3]), "普通%s" % r[1], r[3] + "小壺普通", "600 暗痕", r[4], "%s（%s石）" % ("｜".join(r[5:]), " 小中大"[len(r) - 5])))
+                    in_jar.add((r[1], r[3]) if len(r) == 8 else None)
+                else:
+                    rows.append((int(r[3]), "普通%s" % r[1], r[3] + ("舊" if r[2] == "舊" else ""), "5 王證", r[4], "｜".join(r[5:])))
+        rows = [x for x in rows if not (x[2].isdigit() and (x[1][2:], x[2]) in in_jar)]      # 小壺也出同一顆，就只列小壺
     if "深夜" in kinds:
         code, out = run([build("deep"), "find", seed, a.pos, a.max, file])
         if code:
@@ -172,7 +177,10 @@ def find(a):
 def locate(a):
     text, rows = relic_lines(a.file)
     file = Path(a.file).resolve()
-    if is_deep(text):
+    if any(l.strip().startswith("池") and "小壺" in l for l in text.splitlines()):
+        _, out = run([build("jar"), "locate", seed_of(a.seed), 0, a.max, file])
+        hits = [(int(p), "小壺普通", int(q) + a.jar) for _, _, p, q in (l.split() for l in out.splitlines() if l.startswith("AT"))]
+    elif is_deep(text):
         _, out = run([build("scan_deep"), file, "locate", seed_of(a.seed), 0, a.max])
         hits = [(int(p), "小壺" if w == "jar" else "收藏家", int(q) + (a.jar if w == "jar" else a.flip))
                 for w, p, q in (l.split()[1:] for l in out.splitlines() if l.startswith("AT"))]
@@ -243,17 +251,23 @@ def deep_at(seed, shop, pos, n=1):
     return [("%s，%s，%s：%s" % (r[3], r[2], r[4], r[5]), int(r[6])) for r in (l.split("|") for l in out.splitlines())]
 
 
+def jar_at(seed, pos, n=1):
+    """從 pos 連續買 n 顆小壺普通情景原石的結果，格式同 deep_at。"""
+    _, out = run([build("jar"), "dump", seed, pos, n])
+    return [("%s，%s，%s：%s" % (r[3], r[2], r[4], r[5]), int(r[6])) for r in (l.split("|") for l in out.splitlines())]
+
+
 USED = {}
 
 
 def used(seed):
-    """回傳 get(位置, 個數)：每個位置在小壺買一顆深夜原石會用掉幾個亂數。"""
+    """回傳 get(位置, 個數)：每個位置在小壺買一顆普通情景原石會用掉幾個亂數。"""
     def get(pos, n):
         k = pos // 20000 * 20000
         out = ""
         while k < pos + n:
             if (seed, k) not in USED:
-                USED[seed, k] = run([build("deep"), "used", seed, k, 20000])[1].strip()
+                USED[seed, k] = run([build("jar"), "used", seed, k, 20000])[1].strip()
             out += USED[seed, k]
             k += 20000
         off = pos % 20000
@@ -261,7 +275,8 @@ def used(seed):
     return get
 
 
-KINDS = {"小壺": ("jar", "小壺的暗淡情景原石", 0), "收藏家": ("board", "收藏家的大型暗淡情景原石", 10),
+KINDS = {"小壺普通": ("jar", "小壺的情景原石（600 暗痕，沒有「至 1.02」小字的）", 0),
+         "小壺": ("jar", "小壺的暗淡情景原石", 0), "收藏家": ("board", "收藏家的大型暗淡情景原石", 10),
          "舊": ("board", "舊池大型原石", 5), "新": ("board", "新池大型原石", 5)}
 
 
@@ -295,15 +310,17 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=15, in_jar=False):
                                  "離開看板，打開小壺商品列表再離開，總共打開 %d 次，最後一次停在小壺列表") % s[1]})
         elif s[0] == "buy":
             stones += s[1]
-            steps.append({"do": "一次買 %d 顆暗淡情景原石（小壺，沒有「至 1.02」小字的），核對後關掉結果" % s[1],
-                          "expect": [x for x, _ in deep_at(seed, "jar", s[2], min(s[1], 2))]})
-    if kind in ("新", "舊"):
+            steps.append({"do": "一次買 %d 顆普通的「情景原石」（小壺，600 暗痕，沒有「至 1.02」小字的），核對後關掉結果" % s[1],
+                          "expect": [x for x, _ in jar_at(seed, s[2], min(s[1], 3))]})
+    if kind == "小壺普通":
+        goal, n = jar_at(seed, t)[0]
+    elif kind in ("新", "舊"):
         goal, n = dump(seed, kind == "舊", [t])[t], 4
     else:
         goal, n = deep_at(seed, end, t)[0]
     steps.append({"do": "買 1 顆%s＝目標" % what, "expect": [goal], "final": True})
     return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "jar": opens,
-            "murk": (stones + (end == "jar")) * murk.PRICE, "sigil": sigil,
+            "murk": stones * murk.PRICE + {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
             "next": t + n + (jar if end == "jar" else flip), "in_jar": end == "jar"}
 
 
@@ -329,8 +346,8 @@ def print_murk(a):
 def route(a):
     if not a.sigil:
         return print_murk(a)
-    if any(target_of(r)[0] in ("小壺", "收藏家") for r in a.target):
-        sys.exit("深夜目標請不要加 --sigil")
+    if any(target_of(r)[0] in ("小壺普通", "小壺", "收藏家") for r in a.target):
+        sys.exit("小壺和深夜目標請不要加 --sigil")
     seed, cur, total = seed_of(a.seed), a.pos, 0
     for raw in a.target:
         old, t = raw.endswith("舊"), int(raw.rstrip("舊新"))
