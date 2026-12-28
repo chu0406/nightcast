@@ -585,7 +585,7 @@ def deep_text(relics):
 class DeepScan:
     def __init__(self):
         self.thread, self.quit, self.proc = None, threading.Event(), None
-        self.state, self.user = {"status": "idle"}, ME
+        self.state, self.user, self.draft = {"status": "idle"}, ME, None
 
     def running(self):
         return bool(self.thread and self.thread.is_alive())
@@ -701,6 +701,7 @@ def murk_route(seed, cur, kind, target, in_jar):
 
 
 # ---------------------------------------------------------------- 照片辨識與手機
+DEEP_DRAFTS = {}                         # 深夜分頁的，同上
 DRAFTS = {}                              # 每個使用者最近一次辨識結果，讓電腦和手機看到同一份
 
 
@@ -849,9 +850,15 @@ def api(path, q):
         if not data.startswith(b"\xff\xd8"):
             raise ValueError("只接受 JPEG 照片")
         return read_photo(data, bool(q.get("deep")))
+    deep_draft = DEEP_DRAFTS.setdefault(CTX.user, {"id": 0, "relics": []})
+    if path == "deep/draft":                 # 有 relics 就存，沒有就讀
+        if "relics" in q:
+            deep_draft.update(id=deep_draft["id"] + 1, relics=q["relics"][:30])
+        return deep_draft
     if path == "deep/init":
         return {"names": DEEP["強"] + DEEP["弱"], "strong": DEEP["強"], "curses": DEEP["負"], "targets": read_json(DEEP_TARGETS, []),
-                "relics": read_json(DEEP_INPUT, []), "windows": WINDOWS}
+                "relics": deep_draft["relics"] or read_json(DEEP_INPUT, []), "draft": deep_draft["id"],
+                "old": not deep_draft["relics"], "windows": WINDOWS}
     if path == "deep/targets":
         rows = []
         for t in q["rows"]:
@@ -866,12 +873,13 @@ def api(path, q):
         return {}
     if path == "deep/scan":
         DEEP_SCAN.start(q["relics"])
+        DEEP_SCAN.draft = deep_draft["id"]
         return {}
     if path == "deep/stop":
         DEEP_SCAN.stop()
         return {}
     if path == "deep/state":
-        return {**DEEP_SCAN.state, "user": DEEP_SCAN.user}
+        return {**DEEP_SCAN.state, "user": DEEP_SCAN.user, "draft": deep_draft["id"], "scanned": DEEP_SCAN.draft}
     if path == "deep/find":
         return deep_find(parse_seed(q["seed"]), int(q["pos"]), int(q["max"]))
     if path == "murk/route":
