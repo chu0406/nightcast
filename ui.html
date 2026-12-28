@@ -24,6 +24,7 @@ progress{width:100%;height:18px}
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
 .mut{color:var(--mut)}#msg{min-height:24px;color:#e8590c}
 .step{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0}.step.done{opacity:.4}
+#live button{width:100%;margin-top:8px;border-color:var(--acc)}
 .big{font-size:18px;font-weight:600}h3{margin:22px 0 4px}h3:first-of-type{margin-top:8px}
 .dtarget{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}.dtarget label{margin-right:10px;white-space:nowrap}.dtarget details{margin-top:6px}.dtarget .bads{display:flex;flex-wrap:wrap;gap:2px 6px}
 </style>
@@ -33,7 +34,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
  <button data-tab="targets">3 目標清單</button><button data-tab="route">4 結果與路線</button>
  <button data-tab="hist">5 紀錄</button><button data-tab="deep">🌙 深夜</button><span style="margin-left:auto">使用者 <select id="user"></select></span><button id="quit">結束程式</button>
 </nav>
-<div id="msg"></div>
+<div id="live" class="big" hidden></div><div id="msg"></div>
 <datalist id="affixes"></datalist><datalist id="daffixes"></datalist>
 
 <section id="input" class="on">
@@ -255,6 +256,7 @@ const hm=s=>s==null?"計算中":s>3600?`${Math.floor(s/3600)} 小時 ${Math.roun
 async function poll(){try{const s=await api("state");
   if(draftSeen===null)draftSeen=onPhone?s.draft:0;
   if(s.draft>draftSeen&&!busy){draftSeen=s.draft;const d=await api("draft/get");fill("#relics",d.relics,d.relics.length);$("#name").value="";fresh=false;await init();show("input");$("#pstat").textContent=`收到 ${d.relics.length} 顆，核對後按「儲存並開始掃描」`}
+  live("scan",s.status==="running"?`一般遺物掃描中 ${s.percent}%`:s.status==="building"?"一般遺物準備掃描…":"");
   const t=$("#status"),b=$("#bar");
   const active=s.status==="running"||s.status==="building",mine=s.user===ME,who=mine||s.status==="idle"?"":`（${s.user}的）`;
   if(mine&&s.batch&&active&&s.batch!==batchSeen){batchSeen=s.batch;options((await api("init")).batches,s.batch)}   // 另一台開始掃描時跟著切換
@@ -269,6 +271,9 @@ async function poll(){try{const s=await api("state");
       await init(s.batch);show("route");$("#find").click()}}
   }catch(e){$("#status").textContent="和程式失去連線"}setTimeout(poll,1500)}
 /* ---------- 深夜 ---------- */
+const LIVE={};
+function live(tab,text){LIVE[tab]=text;const b=$("#live"),on=Object.entries(LIVE).filter(x=>x[1]);b.hidden=!on.length;   // 每個分頁都看得到目前在掃什麼
+  b.replaceChildren(...on.map(([k,x])=>el("button",{textContent:"● "+x+"（點這裡查看）",onclick:()=>show(k)})))}
 let DN=[],DC=[],DS=new Set(),dshown="",dold=false,ddraft=0;
 function daffix(v=""){const i=el("input",{value:v,placeholder:"詞條（沒有就留空）"});i.setAttribute("list","daffixes");
   const c=()=>i.classList.toggle("bad",i.value!==""&&!DN.includes(i.value));i.oninput=c;c();return i}
@@ -319,10 +324,11 @@ $("#dlocate").onclick=act(async()=>{$("#dlocated").textContent="尋找中…";co
   $("#dlocated").replaceChildren(...(r.found.length?r.found.map(f=>el("div",{},`${f.shop}，抽到時位置 ${f.pos} `,el("button",{textContent:`結果畫面已關：目前位置設為 ${f.next}`,onclick:()=>{$("#dpos").value=$("#pos").value=f.next;$("#injar").checked=f.shop==="小壺";$("#dfind").click()}}))):[el("p",{textContent:"往後 2,000,000 格內找不到。請核對輸入和種子。"})]))});
 async function dpoll(){try{const s=await api("deep/state"),mine=s.user===ME||s.status==="idle",t=$("#dstatus");
   if(s.draft>ddraft&&!busy){ddraft=s.draft;const d=await api("deep/draft");dfill("#drelics",d.relics,Math.max(5,d.relics.length));dold=false;$("#dpstat").textContent=d.relics.length?`收到 ${d.relics.length} 顆，請核對`:""}
+  live("deep",s.status==="running"?`深夜種子掃描中：${s.phase} ${s.percent}%`:s.status==="building"?"深夜準備掃描…":"");
   if(s.status==="running"){$("#dbar").value=s.percent;t.textContent=`${mine?"":`（${s.user}的）`}${s.phase} ${s.percent}%，最多再 ${hm(s.eta)}`}
   else{t.textContent={idle:"尚未開始",building:"準備中（第一次要編譯）…",paused:"已暫停，再按開始會接續",notfound:"全部掃完沒有找到，請檢查順序、詞條，和買的是不是暗淡情景原石",error:"發生錯誤："+s.message,
       found:`找到了！種子 ${s.seed}，關掉結果後的位置 ${s.now}`+(s.many?"（不只一個候選，請再多抽幾顆確認）":"")}[s.status];
-    if(mine&&s.status==="found"&&dshown!==s.seed+s.first){dshown=s.seed+s.first;if(s.scanned===s.draft)dold=true;$("#dbar").value=100;useSeed(s);await init()}}}catch(e){}
+    if(mine&&s.status==="found"&&dshown!==s.seed+s.first){dshown=s.seed+s.first;if(s.scanned===s.draft)dold=true;$("#dbar").value=100;useSeed(s);await init()}}}catch(e){$("#dstatus").textContent="和程式失去連線。請重新整理頁面，或重開程式"}
   setTimeout(dpoll,1500)}
 fill("#relics",[],10);fill("#lrelics",[],3);init().then(()=>{poll();$("#dphotorow").hidden=$("#photorow").hidden;return dinit().then(dpoll)}).catch(e=>$("#msg").textContent=e.message);
 </script>

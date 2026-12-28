@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """黑夜君臨遺物種子工具：本機網頁介面。平常只開在 127.0.0.1；開啟「連接手機」後，同一個 Wi-Fi 的手機
 可用含密鑰的網址連入。不連外網。"""
-import base64, json, math, os, platform, re, secrets, shutil, socket, subprocess, sys, threading, time, webbrowser
+import base64, json, math, os, platform, re, secrets, shutil, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -974,7 +974,31 @@ class PhoneHandler(Handler):
         self.reply(404, b"{}")
 
 
+def other_copy(url="http://127.0.0.1:8765/"):
+    """已經開著一份時：掃描中就回傳 True 沿用那一份；沒在掃描就請它結束，改用這一份。"""
+    def ask(path=None, token=""):
+        q = urllib.request.Request(url + ("api/" + path if path else ""), data=b"{}" if path else None, headers={"X-Token": token})
+        return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(q, timeout=5).read().decode("utf-8")
+    try:
+        found = re.search(r'TOKEN="([^"]+)"', ask())
+        if not found:
+            return False
+        for path in ("state", "deep/state"):
+            if json.loads(ask(path, found[1]))["status"] in ("running", "building"):
+                return True
+        ask("quit", found[1])
+        time.sleep(2)
+    except (OSError, ValueError, KeyError):
+        pass
+    return False
+
+
 def main():
+    if other_copy():
+        print("程式已經開著，而且正在掃描，直接打開原本那一份。")
+        if "--no-browser" not in sys.argv:
+            webbrowser.open("http://127.0.0.1:8765/")
+        return
     if Phone.config().get("on"):
         try:
             Phone.start()
