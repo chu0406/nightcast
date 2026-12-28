@@ -37,6 +37,9 @@ static void show(const char *tag, uint32_t o, const Deep *d) {
   printf("|%d\n", d->used);
 }
 #ifndef DEEP_LIB
+/* 寫的是完整詞條名稱就只比對那一條，否則才用「包含這幾個字」比對 */
+static int exact(const DE *t, const char *s) { for (int i = 0; t[i].w; i++) if (!strcmp(t[i].name, s)) return 1; return 0; }
+static int match(const char *name, const char *s, int ex) { return ex ? !strcmp(name, s) : !!strstr(name, s); }
 int main(int argc, char **argv) {
   if (argc == 6 && !strcmp(argv[1], "dump")) {
     uint32_t p = strtoul(argv[4], 0, 0), n = strtoul(argv[5], 0, 0), *a = stream(strtoul(argv[2], 0, 0), p + n * 9 + 16);
@@ -51,7 +54,7 @@ int main(int argc, char **argv) {
   if (argc != 6 || strcmp(argv[1], "find")) { puts("用法見檔案開頭"); return 1; }
   uint32_t from = strtoul(argv[3], 0, 0), len = strtoul(argv[4], 0, 0); if (len > 50000000) len = 50000000;
   FILE *f = fopen(argv[5], "r"); if (!f) { puts("打不開目標檔"); return 1; }
-  struct { int mask, n, nb; char w[3][160], bad[24][100]; } t[32]; int nt = 0; char line[2048];
+  struct { int mask, n, nb; char w[3][160], bad[24][100];  int wx[3], bx[24]; } t[32]; int nt = 0; char line[2048];
   while (fgets(line, sizeof line, f) && nt < 32) {
     char *s = trim(line), *part[8]; int np = 0; if (strncmp(s, "深夜", strlen("深夜"))) continue;
     for (char *p = strtok(s, "|"); p && np < 8; p = strtok(0, "|")) part[np++] = trim(p);
@@ -61,9 +64,9 @@ int main(int argc, char **argv) {
     if (!t[nt].mask) { printf("顏色不對：%s\n", part[1]); return 1; }
     for (int i = 2; i < np; i++) {
       if (!strncmp(part[i], "不要", strlen("不要"))) { char *b = strpbrk(part[i], ":"); if (!b) { puts("「不要」後面要有半形冒號 :"); return 1; }
-        for (char *p = strtok(b + 1, ","); p && t[nt].nb < 24; p = strtok(0, ",")) { char *z = trim(p); int ok = 0; for (int k = 0; DC[k].w; k++) ok |= !!strstr(DC[k].name, z); if (!ok) { printf("沒有這個負面效果：%s\n", z); return 1; } snprintf(t[nt].bad[t[nt].nb++], 100, "%s", z); } }
+        for (char *p = strtok(b + 1, ","); p && t[nt].nb < 24; p = strtok(0, ",")) { char *z = trim(p); int ok = 0; for (int k = 0; DC[k].w; k++) ok |= !!strstr(DC[k].name, z); if (!ok) { printf("沒有這個負面效果：%s\n", z); return 1; } t[nt].bx[t[nt].nb] = exact(DC, z); snprintf(t[nt].bad[t[nt].nb++], 100, "%s", z); } }
       else if (t[nt].n < 3) { int ok = 0; for (int k = 0; DS[k].w; k++) ok |= !!strstr(DS[k].name, part[i]); for (int k = 0; DW[k].w; k++) ok |= !!strstr(DW[k].name, part[i]);
-        if (!ok) { printf("沒有這個深夜詞條：%s\n", part[i]); return 1; } snprintf(t[nt].w[t[nt].n++], 160, "%s", part[i]); }
+        if (!ok) { printf("沒有這個深夜詞條：%s\n", part[i]); return 1; } t[nt].wx[t[nt].n] = exact(DS, part[i]) || exact(DW, part[i]); snprintf(t[nt].w[t[nt].n++], 160, "%s", part[i]); }
     }
     nt++;
   }
@@ -74,8 +77,8 @@ int main(int argc, char **argv) {
     if (board) { Deep j; deep_roll(a + o, 0, &j); if (j.size == 3) continue; }   /* 小壺也出同一顆，就只列小壺 */
     for (int k = 0; k < nt; k++) {
       if (!(t[k].mask >> d.color & 1)) continue; int hit = 0, bad = 0;
-      for (int w = 0; w < t[k].n; w++) for (int i = 0; i < d.n; i++) if (strstr(dname(&d, i), t[k].w[w])) { hit++; break; }
-      for (int b = 0; b < t[k].nb; b++) for (int i = 0; i < d.ns; i++) bad |= !!strstr(DC[d.c[i]].name, t[k].bad[b]);
+      for (int w = 0; w < t[k].n; w++) for (int i = 0; i < d.n; i++) if (match(dname(&d, i), t[k].w[w], t[k].wx[w])) { hit++; break; }
+      for (int b = 0; b < t[k].nb; b++) for (int i = 0; i < d.ns; i++) bad |= match(DC[d.c[i]].name, t[k].bad[b], t[k].bx[b]);
       if (hit < t[k].n || bad) continue;
       char tag[64]; snprintf(tag, 64, "HIT|%d|%s", k + 1, board ? "收藏家" : d.size == 3 ? "皆可" : "小壺"); show(tag, o, &d);
     }
