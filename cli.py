@@ -11,10 +11,11 @@
 route 的「目標」直接抄 find 列出的代號：174615（新池大型原石）、147856舊、518725小壺、334740收藏家。
 預設用暗痕補位置與核對（不花王證）；--sigil 改用舊的王證走法。
 """
-import argparse, hashlib, re, subprocess, sys, time
+import argparse, difflib, hashlib, re, subprocess, sys, time
 from pathlib import Path
 
 import murk
+import ocr
 
 ROOT = Path(__file__).resolve().parent
 CORE, BIN, WORK = ROOT / "core", ROOT / "bin", ROOT / "work"
@@ -57,9 +58,88 @@ def is_deep(text):
 
 
 def relic_lines(path):
+    file, text = tidy(path)
+    return file, text, [l for l in text.splitlines() if l[:1] in tuple("紅藍黃綠")]
+
+
+# ---------------------------------------------------------------- 詞條寫法
+def word_lists():
+    """{普通, 深夜強詞條, 深夜弱詞條, 深夜負面效果: [詞條]}"""
+    out = {"普通": list(dict.fromkeys(l.strip() for l in (ROOT / "data" / "詞條清單.txt").read_text("utf-8-sig").splitlines() if l.strip()))}
+    for l in (ROOT / "data" / "深夜詞條.txt").read_text("utf-8-sig").splitlines():
+        if l.startswith("# "):
+            now = out.setdefault("深夜" + l[2:].split("（")[0].strip(), [])
+        elif l.strip():
+            now.append(l.strip())
+    return out
+
+
+PLAIN = {}
+
+
+def plain(s):
+    """簡繁、全半形、標點和加號都統一，方便比對。"""
+    if s not in PLAIN:
+        PLAIN[s] = ocr.norm(s).replace("+", "").replace("/", "")
+    return PLAIN[s]
+
+
+def full_name(s, items):
+    """使用者的寫法 → 完整詞條名稱。寫到不會混淆即可；有歧義就列出候選。"""
+    if s in items:
+        return s
+    q = plain(s)
+    hit = [n for n in items if q and plain(n) == q] or [n for n in items if s in n] or [n for n in items if q and q in plain(n)]
+    if len(hit) == 1:
+        return hit[0]
+    if hit:
+        sys.exit("「%s」不只一個符合，請寫完整一點：\n" % s + "\n".join("  " + n for n in hit[:12]))
+    near = difflib.get_close_matches(q, [plain(n) for n in items], 4, 0.5)
+    sys.exit("查不到「%s」。%s" % (s, "是不是：\n" + "\n".join("  " + n for n in items if plain(n) in near) if near else "用 names 關鍵字 查正確寫法"))
+
+
+COLOR = str.maketrans("红蓝黄绿", "紅藍黃綠")
+
+
+def tidy(path):
+    """把遺物或目標檔的詞條換成完整名稱，另存一份。回傳 (檔案, 內容)。"""
+    lists, out = word_lists(), []
+    deep_names = list(dict.fromkeys(n for k, v in lists.items() if k.startswith("深夜") and "負" not in k for n in v))
+    curses = [n for k, v in lists.items() if "負" in k for n in v]
     text = Path(path).read_text("utf-8-sig")
-    rows = [l for l in text.splitlines() if l.strip() and l.strip()[0] in "紅藍黃綠"]
-    return text, rows
+    deep = is_deep(text.replace("小壶", "小壺"))
+    for line in text.splitlines():
+        line = line.strip().replace("｜", "|")
+        p = [x.strip() for x in line.split("|")]
+        p[0] = p[0].translate(COLOR).replace("目标", "目標")
+        if len(p) < 2:
+            out.append(line.replace("小壶", "小壺").replace("旧", "舊"))
+            continue
+        if p[0] in ("目標", "深夜"):
+            items, head, rest = deep_names if p[0] == "深夜" else lists["普通"], [p[0], p[1].translate(COLOR)], p[2:]
+        elif p[0] in ("紅", "藍", "黃", "綠"):
+            rest = [x for x in p[1:] if x not in ("-", "", "水晶", "巢狀", "樹枝") and not x.startswith("負")]
+            items, head = (deep_names, [p[0], "-"]) if deep else (lists["普通"], [p[0]])
+        else:
+            continue
+        for x in rest:
+            if x.startswith("不要"):
+                bad = []
+                for b in re.split("[,;；]", re.split("[:：]", x, maxsplit=1)[-1]):
+                    q = plain(b)
+                    hit = [n for n in curses if q and plain(n) == q] or [n for n in curses if q and q in plain(n)]
+                    if q and not hit:
+                        sys.exit("沒有這個負面效果：%s\n可用的有：\n%s" % (b.strip(), "\n".join("  " + n for n in curses)))
+                    bad += [n for n in hit if n not in bad]
+                head.append("不要: " + ", ".join(bad))
+            elif x:
+                head.append(" 或 ".join(full_name(y.strip(), items) for y in re.split(" 或 | / ", x)))
+        out.append(" | ".join(head))
+    WORK.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(out) + "\n"
+    f = WORK / ("整理_%s.txt" % hashlib.sha256(text.encode()).hexdigest()[:12])
+    f.write_text(text, "utf-8")
+    return f, text
 
 
 # ---------------------------------------------------------------- 掃種子
@@ -98,10 +178,10 @@ def source_of(text):
 
 
 def scan(a):
-    text, rows = relic_lines(a.file)
+    file, text, rows = relic_lines(a.file)
     if len(rows) < 3:
         sys.exit("至少要 3 顆，建議 5 顆")
-    source, file = source_of(text), Path(a.file).resolve()
+    source = source_of(text)
     hot, rest = chunks()
     first = [tuple(a.window)] if a.window else [WINDOW, WIDE]
     todo = [(c, w) for w in first for c in hot]
@@ -138,8 +218,7 @@ def scan(a):
 
 # ---------------------------------------------------------------- 找目標、定位
 def find(a):
-    file, seed = Path(a.file).resolve(), seed_of(a.seed)
-    text = file.read_text("utf-8-sig")
+    (file, text), seed = tidy(a.file), seed_of(a.seed)
     kinds = {l.split("|")[0].strip() for l in text.splitlines() if "|" in l}
     if not kinds & {"目標", "深夜"}:
         sys.exit("沒有目標。每行寫成：目標 | 顏色 | 詞條 | …　或　深夜 | 顏色 | 詞條 | … | 不要: 負面, 負面")
@@ -174,8 +253,7 @@ def find(a):
 
 
 def locate(a):
-    text, rows = relic_lines(a.file)
-    file = Path(a.file).resolve()
+    file, text, rows = relic_lines(a.file)
     if any(l.strip().startswith("池") and "小壺" in l for l in text.splitlines()):
         _, out = run([build("jar"), "locate", seed_of(a.seed), 0, a.max, file])
         hits = [(int(p), "小壺普通", int(q) + a.jar) for _, _, p, q in (l.split() for l in out.splitlines() if l.startswith("AT"))]
@@ -194,12 +272,11 @@ def locate(a):
 
 
 def names(a):
-    for file, title in (("詞條清單.txt", "普通"), ("深夜詞條.txt", "深夜")):
-        for l in (ROOT / "data" / file).read_text("utf-8-sig").splitlines():
-            if l.startswith("# "):
-                title = "深夜" + l[2:]
-            elif a.key in l:
-                print("%s：%s" % (title, l))
+    words = [plain(w) for w in a.key.split()]
+    for title, items in word_lists().items():
+        for n in items:
+            if all(w in plain(n) for w in words):
+                print("%s：%s" % (title, n))
 
 
 # ---------------------------------------------------------------- 路線

@@ -108,7 +108,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 </main></div>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
-const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 4 顆，共 2,400 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
+const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
 let D={names:[],deep:[],strong:[],curses:[]},WISH={bad:[],goals:[]},SES={},HITS=null,PICK=new Set(),FILTER={kind:"",free:false,goal:null},OPEN=-1,DRAFT=0,SCANNED=false,LASTFOUND=null,busy=false,FIX=false;
 let ME=(()=>{try{return localStorage.user||"我"}catch{return "我"}})();
 const setUser=u=>{try{localStorage.user=u}catch{}location.reload()};
@@ -175,24 +175,25 @@ async function readPhotos(files,src,add,stat){busy=true;try{files.sort((a,b)=>a.
 /* ---------- 1 找種子 ---------- */
 const R=rows($("#relics"),()=>source()||"小壺普通",()=>saveDraft());
 let draftTimer;function saveDraft(now){SCANNED=false;clearTimeout(draftTimer);const go=async()=>{DRAFT=(await api("draft",{relics:R.read(),source:source()})).id};if(now)return go();draftTimer=setTimeout(()=>go().catch(()=>{}),500)}
-function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),4);srcSmall(true);note();saveDraft()}}),el("strong",{textContent:name}),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
+function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),5);srcSmall(true);note();saveDraft()}}),el("strong",{textContent:name}),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
 const NEED=()=>source()==="小壺普通"?4:3;
 const srcSmall=on=>{$("#src").classList.toggle("one",on);$("#srcopen").hidden=!on};$("#srcopen").onclick=()=>srcSmall(false);
 function note(){const s=D.start,x=s&&(source().startsWith("小壺")?s-D.flip+D.jar:s);
   $("#srcnote").textContent=$("#odd").checked?"會從比較大的範圍找，比較久。平常重開遊戲後直接去買，最快。":x?`重開遊戲後直接去買，起點幾乎固定。你上次換算下來是 ${num(x)}，會先從這附近找，沒有再擴大。`:"第一次使用還不知道你的起點，會找比較大的範圍。找到一次之後就會變快。"}
 $("#odd").onchange=note;$("#addrow").onclick=()=>R.add();
-$("#clear").onclick=act(async()=>{R.fill([],4);await saveDraft(true)});
+$("#clear").onclick=act(async()=>{R.fill([],5);await saveDraft(true)});
 $("#photos").onchange=act(async e=>{const files=[...e.target.files];e.target.value="";if(!files.length)return;
-  await inLine(()=>{if(SCANNED)R.fill([]);SCANNED=false;return readPhotos(files,source,async r=>{R.fill([...R.read(),r],4);await saveDraft(true)},$("#pstat"))});
+  await inLine(()=>{if(SCANNED)R.fill([]);SCANNED=false;return readPhotos(files,source,async r=>{R.fill([...R.read(),r],5);await saveDraft(true)},$("#pstat"))});
   const all=R.read(),n=all.reduce((s,r)=>s+r.doubt.filter(Boolean).length,0);$("#pstat").textContent=`共 ${all.length} 顆，再拍會接在後面。${n?`黃框 ${n} 個沒把握，請核對`:"再看一眼順序就好"}`});
 $("#scan").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`至少要 ${NEED()} 顆，而且要一次買完`);
+  if(source()==="小壺普通"&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!confirm("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
   if(doubts&&!confirm(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
   await saveDraft(true);await api("scan/start",{source:source(),relics,odd:$("#odd").checked});await tick()});
 $("#stop").onclick=act(async()=>{await api("scan/stop");await tick()});
 const hm=s=>s==null?"估算時間中":s<60?"不到 1 分鐘":s>3600?`約 ${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分`:`約 ${Math.round(s/60)} 分鐘`;
 let state={status:"idle"};
 async function tick(){const s=state=await api("state"),mine=s.user===ME,on=s.status==="running"||s.status==="building",who=mine||!on?"":`（${s.user}的）`;
-  if(s.draft>DRAFT&&!busy){DRAFT=s.draft;const d=await api("draft");if(d.source)drawSrc(d.source);R.fill(d.relics,4);$("#pstat").textContent=d.relics.length?`收到 ${d.relics.length} 顆，請核對`:"";SCANNED=false}
+  if(s.draft>DRAFT&&!busy){DRAFT=s.draft;const d=await api("draft");if(d.source)drawSrc(d.source);R.fill(d.relics,5);$("#pstat").textContent=d.relics.length?`收到 ${d.relics.length} 顆，請核對`:"";SCANNED=false}
   $("#scan").hidden=on;$("#stop").hidden=!on;$("#prog").hidden=!on;if(on)$("#prog").value=s.percent||0;
   $("#scan").textContent=s.status==="paused"?"繼續找種子":"開始找種子";
   $("#status").textContent=who+({idle:"",building:"準備中，第一次要幾秒…",running:`正在找：${s.phase} ${s.percent}%，這一段最多再${hm(s.eta)}`,paused:"已暫停，再按會接續",
@@ -319,7 +320,7 @@ if(onPhone){$("#phonecard").hidden=$("#quitcard").hidden=true}else document.head
 
 (async()=>{for(const s of document.querySelectorAll("section"))s.hidden=true;let d;try{d=await api("init")}catch(e){if(ME==="我")return say(e.message);ME="我";d=await api("init")}
   D=d;WISH=d.wish;SES=d.session||{};$("#user").replaceChildren(...d.users.map(u=>el("option",{textContent:u,value:u})));$("#user").value=ME;$("#flip").value=d.flip;$("#jar").value=d.jar;$("#photorow").hidden=!d.ocr;
-  let last;try{last=localStorage.src}catch{}drawSrc(d.draft.source||last||"小壺普通");DRAFT=d.draft.id;R.fill(d.draft.relics,4);drawWish();drawHist();drawCtx();
+  let last;try{last=localStorage.src}catch{}drawSrc(d.draft.source||last||"小壺普通");DRAFT=d.draft.id;R.fill(d.draft.relics,5);drawWish();drawHist();drawCtx();
   srcSmall(true);
   show(onPhone||!SES.seed?"seed":SES.route&&SES.at<SES.route.steps.length?"run":"pick");poll()})();
 </script>
