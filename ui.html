@@ -198,7 +198,7 @@ async function tick(){const s=state=await api("state"),mine=s.user===ME,on=s.sta
     found:`找到了：${s.seed}`,notfound:"全部找完都沒有。請核對顏色、詞條、順序，還有是在哪裡買的",error:"發生錯誤："+s.message}[s.status]||"");
   drawCtx();
   if(s.status==="found"&&mine){const k=s.seed+s.first+s.time;if(LASTFOUND!==null&&LASTFOUND!==k){SES=await api("session");const d=await api("init");D.history=d.history;D.start=d.start;drawHist();note();HITS=null;PICK.clear();SCANNED=true;
-      say(`找到種子了${s.many?"，但有兩個以上的候選，請再多抽幾顆確認":""}。關掉抽獎結果後不要做其他事。`,!s.many);if(!$("#seed").hidden||$("#run").hidden)show("pick")}
+      say(`找到種子了${s.many?"，但有兩個以上的候選，請再多抽幾顆確認":""}。關掉抽獎結果後不要做其他事。`,!s.many);show("pick")}
     if(LASTFOUND===null&&s.scanned===s.draft)SCANNED=true;LASTFOUND=k}else if(LASTFOUND===null)LASTFOUND=""}
 async function poll(){try{await tick()}catch{$("#status").textContent="和程式失去連線，請重新整理或重開程式"}setTimeout(poll,1500)}
 
