@@ -256,7 +256,7 @@ class Scan:
         if self.running():
             raise ValueError("已經在掃描中，請先暫停")
         if len(relics) < 3:
-            raise ValueError("至少要 3 顆，建議 5 顆")
+            raise ValueError("至少要 3 顆")
         text = relic_text(source, relics)
         full = "池: %s\n%s" % ({"收藏家新": "新", "收藏家舊": "舊"}.get(source, source), text)
         BATCHES.mkdir(parents=True, exist_ok=True)

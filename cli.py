@@ -85,8 +85,8 @@ def scan_result(out):
     if not hits and "NONE" not in out:
         sys.exit(out.strip() or "掃描程式沒有回應")
     bits = re.search(r"BITS (\d+)", out)
-    if bits and int(bits[1]) < 50:
-        sys.exit("這幾顆的線索太少，會對到很多個假種子。請再多抽 2 顆，照順序接著輸入")
+    if bits and int(bits[1]) < 44:
+        sys.exit("這幾顆的線索太少，會對到很多個假種子。請重開遊戲，一次買 5 顆再試")
     return hits
 
 
