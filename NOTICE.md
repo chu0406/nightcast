@@ -13,7 +13,7 @@ Copyright (C) 2026 本專案作者
 | 亂數演算法 | SFMT19937（Mutsuo Saito、Makoto Matsumoto），本專案自行實作 | — |
 
 ## 致謝
-「由遺物結果推算亂數位置，再規劃路線」的做法，參考自 Smillick 的 [Omnitreign](https://github.com/Smiunion/Omnitreign)。
+「知道亂數種子與位置，就能規劃遺物路線」的想法，受 Smillick 的 [Omnitreign](https://github.com/Smiunion/Omnitreign) 啟發。本專案改用玩家手動輸入的遺物反推種子，不讀網路封包。
 本專案的程式為自行撰寫，未包含 Omnitreign 的程式碼，也與其作者無隸屬關係。
 
 ## 免責聲明
