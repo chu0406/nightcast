@@ -20,7 +20,7 @@ import ocr
 ROOT = Path(__file__).resolve().parent
 CORE, BIN, WORK = ROOT / "core", ROOT / "bin", ROOT / "work"
 SPACE = 1 << 32
-HOT, CENTRE = (74, 85), 77.2   # 過去 PS5 種子集中的區段與中心（%）
+HOT, CENTRE = (70, 88), 77.2   # 過去 PS5 種子集中的區段與中心（%）
 WINDOW = (4500, 5000)      # 開遊戲後第一次購買：看過的起點約 4640～4960，直接開小壺會少 72
 WIDE = (4000, 6000)        # 上面找不到時再擴大
 SOURCES = ("小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜")   # core/scan.c 支援的原石
@@ -184,11 +184,9 @@ def scan(a):
     source = source_of(text)
     hot, rest = chunks()
     first = [tuple(a.window)] if a.window else [WINDOW, WIDE]
-    todo = [(c, w) for w in first for c in hot]
-    if not a.hot_only:
-        todo += [(c, first[-1]) for c in rest]
+    todo = [(c, w) for w in first for c in (hot if a.hot_only else hot + rest)]   # 先用平常的起點掃完所有種子，才放寬起點
     a.window = first
-    key = hashlib.sha256(repr((text, a.window, HOT, CENTRE)).encode()).hexdigest()[:16]
+    key = hashlib.sha256(repr((text, a.window, HOT, CENTRE, "順序2")).encode()).hexdigest()[:16]
     WORK.mkdir(parents=True, exist_ok=True)
     save = WORK / ("scan_%s.txt" % key)
     done = int(save.read_text()) if save.exists() else 0
@@ -209,7 +207,7 @@ def scan(a):
                 print("超過一個候選：請再多抽幾顆確認")
             return
         save.write_text(str(i + 1))
-        if (i + 1) % len(hot) == 0 and i < len(hot) * len(first) and i + 1 < len(todo):
+        if i + 1 < len(todo) and (i + 1 == len(hot) or todo[i][1] != todo[i + 1][1]):
             print("這個範圍沒有，擴大範圍繼續掃…", flush=True)
     save.unlink(missing_ok=True)
     print("沒有找到。請核對詞條、順序、新舊池；如果開遊戲後做過別的事，用 --window 0 15000 再試")

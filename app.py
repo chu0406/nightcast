@@ -289,9 +289,12 @@ class Scan:
             exe, d = cli_call(cli.build, "scan"), work_dir("掃描")
             (d / "input.txt").write_text(text, "utf-8")
             hot, rest = cli.chunks()
-            todo = [(p, w, c, k, len(hot)) for p, w in phases for k, c in enumerate(hot)]
-            todo += [("所有種子", phases[-1][1], c, k, len(rest)) for k, c in enumerate(rest)]
-            mark, key = d / "progress.json", [source, text, phases]
+            wide = phases[-1]                                    # 先用平常的起點掃完所有種子，最後才放寬起點
+            todo = [(p, w, c, k, len(hot)) for p, w in (phases[:-1] or phases) for k, c in enumerate(hot)]
+            todo += [("其餘種子", (phases[:-1] or phases)[-1][1], c, k, len(rest)) for k, c in enumerate(rest)]
+            if len(phases) > 1:
+                todo += [(wide[0], wide[1], c, k, len(hot) + len(rest)) for k, c in enumerate(hot + rest)]
+            mark, key = d / "progress.json", [source, text, phases, "順序2"]
             saved = read_json(mark, {})
             i = saved["done"] if saved.get("key") == json.loads(json.dumps(key)) else 0
             if MAC:
