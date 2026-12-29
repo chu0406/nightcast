@@ -15,7 +15,7 @@ static Want W[20]; static int NW, BOARD; static uint32_t LO, HI, R0[6], RN[6]; s
 static int fmatch(const uint32_t *a, const Want *w, int *used) {
   Deep d; deep_roll(a, BOARD, &d); *used = d.used;
   if (d.n != w->n || d.ns != w->ns || d.color != w->color || (w->shape >= 0 && d.shape != w->shape)) return 0;
-  for (int i = 0; i < w->n; i++) { int ok = 0; for (int k = 0; k < d.n; k++) ok |= d.strong[k] == w->s[i] && d.e[k] == w->e[i]; if (!ok) return 0; }
+  for (int i = 0; i < w->n; i++) { int ok = 0; for (int k = 0; k < d.n; k++) ok |= d.strong[k] == w->s[i] && same_entry(w->s[i] ? DS : DW, d.e[k], w->e[i]); if (!ok) return 0; }
   for (int i = 0; i < w->nc; i++) { int ok = 0; for (int k = 0; k < d.ns; k++) ok |= d.c[k] == w->c[i]; if (!ok) return 0; }
   return 1;
 }
@@ -71,6 +71,7 @@ static void *job(void *v) { (void)v;
   free(a); free(h); return 0; }
 #endif
 int main(int c, char **v) {
+  deep_init();
   if (c != 6) { puts("用法見檔案開頭"); return 1; }
   setvbuf(stdout, 0, _IONBF, 0); FILE *f = fopen(v[1], "r"); if (!f) { puts("打不開檔案"); return 1; } char line[2048];
   while (fgets(line, sizeof line, f) && NW < 20) { char *s = trim(line), *part[8]; int np = 0; if (!strncmp(s, "\xef\xbb\xbf", 3)) s += 3;
@@ -93,7 +94,7 @@ int main(int c, char **v) {
   const int *t = w->n == 1 ? W1 : w->n == 2 ? W2 : W3; band(0, WS[w->n - 1], WS[w->n], 1000); band(1, t[w->ns], t[w->ns + 1], w->n == 1 ? 200 : 1000);
   int s0 = w->shape < 0 ? 0 : w->shape, s1 = w->shape < 0 ? 3 : s0 + 1; band(2, w->color * 3 + s0, w->color * 3 + s1, 12);
   { const DE *q = w->ns ? DS : DW; uint64_t T = 0, acc = 0; int k = 3; for (int i = 0; q[i].w; i++) T += q[i].w;
-    for (int i = 0; q[i].w; acc += q[i++].w) for (int j = 0; j < w->n; j++) if (w->s[j] == (w->ns > 0) && w->e[j] == i) band(k++, acc, acc + q[i].w, T); }
+    for (int i = 0; q[i].w; acc += q[i++].w) for (int j = 0; j < w->n; j++) if (w->s[j] == (w->ns > 0) && same_entry(q, w->e[j], i) && k < 6) band(k++, acc, acc + q[i].w, T); }
   next_seed = strtoull(v[2], 0, 0) & ~4095ull; SB = strtoull(v[3], 0, 0); LO = strtoul(v[4], 0, 0); HI = strtoul(v[5], 0, 0);
   int nt = ncpu(); if (nt > 64) nt = 64; pthread_t th[64]; for (int i = 0; i < nt; i++) pthread_create(&th[i], 0, job, 0); for (int i = 0; i < nt; i++) pthread_join(th[i], 0);
   if (!nfound) puts("NONE"); return 0;

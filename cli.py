@@ -20,7 +20,9 @@ ROOT = Path(__file__).resolve().parent
 CORE, BIN, WORK = ROOT / "core", ROOT / "bin", ROOT / "work"
 SPACE = 1 << 32
 HOT, CENTRE = (74, 85), 77.2   # 過去 PS5 種子集中的區段與中心（%）
-WINDOW = (4000, 6000)      # 開遊戲後第一次購買，看過的起點約 4640～4960
+WINDOW = (4500, 5000)      # 開遊戲後第一次購買：看過的起點約 4640～4960，直接開小壺會少 72
+WIDE = (4000, 6000)        # 上面找不到時再擴大
+SOURCES = ("小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜")   # core/scan.c 支援的原石
 
 
 def build(name):
@@ -35,14 +37,6 @@ def build(name):
         if not r.returncode:
             return str(exe)
     sys.exit("編譯失敗：\n" + r.stderr[-1500:])
-
-
-def avx512():
-    try:
-        flags = Path("/proc/cpuinfo").read_text()
-    except OSError:
-        return False
-    return "avx512f" in flags and "avx512bw" in flags
 
 
 def run(args, **kw):
@@ -80,35 +74,40 @@ def chunks():
     return hot, rest
 
 
-def scan_chunk(file, s, e, window, old, deep=False):
-    if deep:
-        _, out = run([build("scan_deep"), file, s, e, *window])
-        hits = [tuple(l.split()[1:]) for l in out.splitlines() if l.startswith("FOUND")]
-        if not hits and "NONE" not in out:
-            sys.exit(out.strip())
-        return hits
-    if avx512():
-        _, out = run([build("scan_avx512"), file, s, e, *window, int(old)])
-        hits = [l.split()[1:] for l in out.splitlines() if l.startswith("FOUND")]
-        if not hits and "NONE" not in out:
-            sys.exit(out.strip())
-        return hits
-    mid, span = sum(window) // 2, (window[1] - window[0]) // 2
-    WORK.mkdir(parents=True, exist_ok=True)
-    code, out = run([build("solve"), file, "--from", s, "--to", e, "--at", mid, "--span", span], cwd=WORK)
-    if code not in (0, 2):
-        sys.exit(out.strip())
-    return re.findall(r"種子 (0x[0-9A-F]{8})，這批第一顆在位置 (\d+)", out)
+def scan_chunk(source, file, s, e, window):
+    """回傳 [(種子, 第一顆位置, 抽完後位置)]。"""
+    _, out = run([build("scan"), source, file, s, e, *window])
+    return scan_result(out)
+
+
+def scan_result(out):
+    hits = [tuple(l.split()[1:]) for l in out.splitlines() if l.startswith("FOUND")]
+    if not hits and "NONE" not in out:
+        sys.exit(out.strip() or "掃描程式沒有回應")
+    bits = re.search(r"BITS (\d+)", out)
+    if bits and int(bits[1]) < 50:
+        sys.exit("這幾顆的線索太少，會對到很多個假種子。請再多抽 2 顆，照順序接著輸入")
+    return hits
+
+
+def source_of(text):
+    pool = next((l.split(":", 1)[-1].split("：", 1)[-1].strip() for l in text.splitlines() if l.strip().startswith("池")), "新")
+    if "深夜" in pool:
+        return "收藏家深夜" if "收藏家" in pool else "小壺深夜"
+    return "小壺普通" if "小壺" in pool else "收藏家舊" if "舊" in pool else "收藏家新"
 
 
 def scan(a):
     text, rows = relic_lines(a.file)
     if len(rows) < 3:
         sys.exit("至少要 3 顆，建議 5 顆")
-    old = any(l.strip().startswith("池") and "舊" in l for l in text.splitlines())
-    deep, file = is_deep(text), Path(a.file).resolve()
+    source, file = source_of(text), Path(a.file).resolve()
     hot, rest = chunks()
-    todo = hot if a.hot_only else hot + rest
+    first = [tuple(a.window)] if a.window else [WINDOW, WIDE]
+    todo = [(c, w) for w in first for c in hot]
+    if not a.hot_only:
+        todo += [(c, first[-1]) for c in rest]
+    a.window = first
     key = hashlib.sha256(repr((text, a.window, HOT, CENTRE)).encode()).hexdigest()[:16]
     WORK.mkdir(parents=True, exist_ok=True)
     save = WORK / ("scan_%s.txt" % key)
@@ -118,20 +117,20 @@ def scan(a):
     t0 = time.time()
     for i in range(done, len(todo)):
         if a.minutes and i > done and time.time() - t0 + (time.time() - t0) / (i - done) > a.minutes * 60:
-            print("時間到，還沒找到。常見範圍掃了 %d%%。再執行一次同樣的指令會接著掃" % (min(i, len(hot)) * 100 // len(hot)))
+            print("時間到，還沒找到。全部進度 %d%%。再執行一次同樣的指令會接著掃" % (i * 100 // len(todo)))
             sys.exit(3)
-        hits = scan_chunk(file, *todo[i], a.window, old, deep)
+        hits = scan_chunk(source, file, *todo[i][0], todo[i][1])
         if hits:
             save.unlink(missing_ok=True)
             for seed, pos, *after in hits:
-                now = int(after[0]) + a.jar if deep else int(pos) + 4 * len(rows) + a.flip
+                now = int(after[0]) + (a.jar if source.startswith("小壺") else a.flip)
                 print("種子 %s　第一顆在位置 %s　關掉抽獎結果後的位置 %d" % (seed, pos, now))
             if len(hits) > 1:
                 print("超過一個候選：請再多抽幾顆確認")
             return
         save.write_text(str(i + 1))
-        if i + 1 == len(hot) and not a.hot_only:
-            print("常見範圍沒有，繼續掃其他範圍（約 8 倍大）…", flush=True)
+        if (i + 1) % len(hot) == 0 and i < len(hot) * len(first) and i + 1 < len(todo):
+            print("這個範圍沒有，擴大範圍繼續掃…", flush=True)
     save.unlink(missing_ok=True)
     print("沒有找到。請核對詞條、順序、新舊池；如果開遊戲後做過別的事，用 --window 0 15000 再試")
     sys.exit(2)
@@ -139,7 +138,7 @@ def scan(a):
 
 # ---------------------------------------------------------------- 找目標、定位
 def find(a):
-    file, seed, n = Path(a.file).resolve(), seed_of(a.seed), 0
+    file, seed = Path(a.file).resolve(), seed_of(a.seed)
     text = file.read_text("utf-8-sig")
     kinds = {l.split("|")[0].strip() for l in text.splitlines() if "|" in l}
     if not kinds & {"目標", "深夜"}:
@@ -295,33 +294,40 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=15, in_jar=False):
     if p is None:
         return None
     assert murk.walk(get, cur, p, flip, jar) == t
-    steps, stones, loops, opens = [], 0, 0, 0
+    steps, stones, loops, opens, at = [], 0, 0, 0, cur
     for i, s in enumerate(p):
         if s[0] == "board":
-            steps.append({"do": "離開目前的商店，打開收藏家看板，停在第 1 頁"})
+            at += flip
+            steps.append({"type": "board", "do": "離開目前的商店，打開收藏家看板，停在第 1 頁"})
         elif s[0] == "loop":
             loops += s[1]
-            steps.append({"do": "跑 %d 輪（一輪＝長按 R1 到第 4 頁，再按一下 R1 回到第 1 頁）" % s[1]})
+            at += s[1] * murk.LOOP * flip
+            steps.append({"type": "loop", "n": s[1], "do": "跑 %d 輪（一輪＝長按 R1 到第 4 頁，再按一下 R1 回到第 1 頁）" % s[1]})
         elif s[0] == "jar":
             opens += s[1]
+            at += s[1] * jar
             here = in_jar if i == 0 else p[i - 1][0] == "buy"
-            steps.append({"do": ("離開小壺再重新打開，共 %d 次，最後停在小壺列表" if here else
+            steps.append({"type": "jar", "n": s[1], "again": here, "do": ("離開小壺再重新打開，共 %d 次，最後停在小壺列表" if here else
                                  "離開看板，打開小壺商品列表 %d 次，最後停在小壺列表" if s[1] == 1 else
                                  "離開看板，打開小壺商品列表再離開，總共打開 %d 次，最後一次停在小壺列表") % s[1]})
         elif s[0] == "buy":
             stones += s[1]
-            steps.append({"do": "一次買 %d 顆普通的「情景原石」（小壺，600 暗痕，沒有「至 1.02」小字的），核對後關掉結果" % s[1],
-                          "expect": [x for x, _ in jar_at(seed, s[2], min(s[1], 3))]})
+            got = jar_at(seed, at, s[1])
+            steps.append({"type": "buy", "n": s[1], "source": "小壺普通", "at": at, "do": "一次買 %d 顆普通的「情景原石」（小壺，600 暗痕，沒有「至 1.02」小字的），核對後關掉結果" % s[1],
+                          "expect": [x for x, _ in got[:3]]})
+            at += sum(u for _, u in got) + jar
+        steps[-1]["after"] = at
     if kind == "小壺普通":
         goal, n = jar_at(seed, t)[0]
     elif kind in ("新", "舊"):
         goal, n = dump(seed, kind == "舊", [t])[t], 4
     else:
         goal, n = deep_at(seed, end, t)[0]
-    steps.append({"do": "買 1 顆%s＝目標" % what, "expect": [goal], "final": True})
+    steps.append({"type": "buy", "n": 1, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
+                  "at": t, "do": "買 1 顆%s＝目標" % what, "expect": [goal], "final": True})
     return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "jar": opens,
             "murk": stones * murk.PRICE + {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
-            "next": t + n + (jar if end == "jar" else flip), "in_jar": end == "jar"}
+            "next": t + n + (jar if end == "jar" else flip), "in_jar": end == "jar", "kind": kind}
 
 
 def print_murk(a):
@@ -391,7 +397,7 @@ def main():
     q = s.add_parser("names"); q.add_argument("key"); q.set_defaults(f=names)
     q = s.add_parser("scan"); q.add_argument("file"); q.add_argument("--hot-only", action="store_true")
     q.add_argument("--minutes", type=float, default=0, help="掃這麼多分鐘就停，再執行一次會接續；0＝不限")
-    q.add_argument("--window", type=int, nargs=2, default=list(WINDOW)); q.set_defaults(f=scan)
+    q.add_argument("--window", type=int, nargs=2, default=None); q.set_defaults(f=scan)
     q = s.add_parser("find"); q.add_argument("seed"); q.add_argument("pos", type=int); q.add_argument("file")
     q.add_argument("--max", type=int, default=2000000); q.add_argument("--show", type=int, default=30); q.set_defaults(f=find)
     q = s.add_parser("locate"); q.add_argument("seed"); q.add_argument("file")
