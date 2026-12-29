@@ -121,7 +121,7 @@ async function api(path,body={}){
 function say(text,info){const m=$("#msg");m.hidden=!text;m.textContent=text||"";m.className=info?"info":""}
 const act=fn=>async(...a)=>{say("");try{await fn(...a)}catch(e){say(e.message);$("#msg").scrollIntoView({block:"center"})}};
 const num=n=>n.toLocaleString(),source=()=>$("#src input:checked")?.value,kindOf=s=>s.includes("深夜")?"深夜":"普通",listOf=k=>k==="深夜"?D.deep:D.names;
-const plain=x=>x.normalize("NFKC").toLowerCase().replace(/ ?※.*$/,"").replace(/[\s,，。、+「」【】()（）]/g,"");   // 搜尋時忽略標點、加號與全半形
+const plain=x=>x.normalize("NFKC").toLowerCase().replace(/ ?※.*$/,"").replace(/[絕绝]招/g,"絕活").replace(/[\s,，。、+「」【】()（）]/g,"");   // 搜尋時忽略標點、加號與全半形
 const short=x=>x.replace(/ ※僅限能使用的武器類別/,"");
 function show(tab){for(const s of document.querySelectorAll("section"))s.hidden=s.id!==tab;for(const b of document.querySelectorAll("[data-tab]"))b.classList.toggle("on",b.dataset.tab===tab);
   $("#pickbar").hidden=tab!=="pick"||!PICK.size;if(tab==="pick"&&SES.seed&&!HITS)find();if(tab==="run")drawRun();scrollTo(0,0)}
@@ -207,11 +207,12 @@ async function poll(){try{await tick()}catch{$("#status").textContent="和程式
 /* ---------- 種子與位置（固定在最上面） ---------- */
 let editing=false;
 function drawCtx(){const c=$("#ctx");if(editing)return;const scan=state.status==="running"?el("button",{className:"link",textContent:`● 正在找種子 ${state.percent}%`,onclick:()=>show("seed")}):null;
+  if(state.user===ME&&(state.status==="running"||state.status==="building")){c.replaceChildren(el("div",{className:"row"},el("span",{textContent:`正在找新種子${state.percent==null?"":` ${state.percent}%`}，找到後會自動換上`}),SES.seed?el("span",{className:"mut",textContent:`上一個：${SES.seed}`}):null));return}
   if(!SES.seed){c.replaceChildren(el("div",{className:"row"},el("span",{className:"mut",textContent:"還沒有種子"}),el("button",{className:"link",textContent:"我已經知道種子",onclick:editCtx}),scan));return}
   c.replaceChildren(el("div",{className:"row"},el("span",{},"種子 ",el("code",{textContent:SES.seed})),el("span",{},"位置 ",el("code",{textContent:num(SES.pos)})),el("span",{className:"mut",textContent:SES.in_jar?"停在小壺商品列表":"停在收藏家看板"}),el("button",{className:"link",textContent:"修改",onclick:editCtx}),scan))}
 function editCtx(){editing=true;const a=el("input",{type:"text",value:SES.seed||"",placeholder:"0x1234ABCD"}),b=el("input",{type:"number",value:SES.pos??""}),w=el("select",{},el("option",{value:"1",textContent:"停在小壺商品列表"}),el("option",{value:"",textContent:"停在收藏家看板"}));w.value=SES.in_jar===false?"":"1";
   $("#ctx").replaceChildren(el("div",{className:"row"},"種子",a,"位置",b,w,el("button",{className:"go",textContent:"套用",onclick:act(async()=>{if(!/^(0x)?[0-9a-f]{1,8}$/i.test(a.value.trim())||b.value==="")throw new Error("種子要像 0x1234ABCD，位置要填數字");
-    editing=false;await setSes({seed:"0x"+a.value.trim().replace(/^0x/i,"").toUpperCase().padStart(8,"0"),pos:+b.value,in_jar:!!w.value});show("pick")})}),el("button",{textContent:"取消",onclick:()=>{editing=false;drawCtx()}}),el("span",{className:"mut small",textContent:"位置是關掉結果畫面後的數字"})))}
+    editing=false;await setSes({seed:"0x"+a.value.trim().replace(/^0x/i,"").toUpperCase().padStart(8,"0"),pos:+b.value,in_jar:!!w.value});show("pick")})}),el("button",{textContent:"取消",onclick:()=>{editing=false;say("");drawCtx()}}),el("span",{className:"mut small",textContent:"位置是關掉結果畫面後的數字"})))}
 async function setSes(s,keep){SES=s;if(!keep){HITS=null;PICK.clear()}drawCtx();await api("session",{session:s})}
 
 /* ---------- 2 選遺物 ---------- */
