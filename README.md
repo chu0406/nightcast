@@ -3,10 +3,9 @@
 抽 5 顆遺物，就能算出接下來要翻幾頁、買幾顆，才能買到想要的遺物。只在自己的電腦上執行，不碰遊戲或存檔。
 
 ## 請 AI 幫你算（不用安裝）
-**複製 [提問範本](提問範本.md)，填好貼給 AI 就可以。** 需要能執行程式的 AI，例如 Claude Code，或開啟程式執行功能的 Claude。給 AI 看的規則在 [AGENTS.md](AGENTS.md)。
+**下載 [ZIP](https://github.com/chu0406/nightreign-relic/archive/refs/heads/main.zip) 上傳給 AI，再貼上填好的 [提問範本](提問範本.md)。** 需要能在雲端執行程式的 AI，免費版 Claude 網頁（Sonnet 5.6）實測可用。給 AI 看的規則在 [AGENTS.md](AGENTS.md)。
 
 - 直接打字比傳照片省額度，例如：`綠，提升魔力屬性攻擊力＋１`。
-- AI 連不上 GitHub 時，按本頁的 Code → Download ZIP，把檔案上傳給它。
 - 額度用完就等重置，但**遊戲不要關**，關了種子就換了。
 
 ## 用 app（Mac）
@@ -38,6 +37,17 @@ Linux 可以用 `python3 cli.py -h`，需要 C 編譯器。Windows 目前不支�
 - 小壺的兩種舊原石（有「至 1.02」小字）、收藏家的舊大型暗淡原石還沒驗證，不支援。
 - 商店沒有全部解鎖時，要自己數出前進量，填在「設定」。
 
+## 問題回報
+請到 [Issues](https://github.com/chu0406/nightreign-relic/issues) 留言，並附上：
+- 平台（PS5、Xbox、PC）和使用的版本
+- 抽到的遺物：照順序寫顏色和詞條
+- 卡在哪一步、程式顯示什麼
+- 商店商品有沒有全部解鎖
+
+請不要貼個人資料，或「連接手機」的網址（裡面有密鑰）。這是個人業餘專案，回覆可能比較慢。
+
 ## 授權與出處
+程式使用 Claude Opus 5.6 輔助撰寫。
+
 GPL-3.0，全文見 `LICENSE`。資料來源、第三方授權、致謝與免責聲明見 [NOTICE.md](NOTICE.md)。
 這是玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 無關。

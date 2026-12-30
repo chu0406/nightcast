@@ -8,7 +8,7 @@
   python3 cli.py route 種子 目前位置 目標 [目標 …] [--sigil] [--in-jar]
   python3 cli.py locate 種子 遺物.txt
 
-route 的「目標」直接抄 find 列出的代號：174615（新池大型原石）、147856舊、518725小壺、334740收藏家。
+route 的「目標」直接抄 find 列出的代號：174615新、147856舊、518725小壺、334740收藏家。
 預設用暗痕補位置與核對（不花王證）；--sigil 改用舊的王證走法。
 """
 import argparse, difflib, hashlib, re, subprocess, sys, time
@@ -245,8 +245,8 @@ def find(a):
                     rows.append((int(r[3]), "普通%s" % r[1], r[3] + "小壺普通", "600 暗痕", r[4], "%s（%s石）" % ("｜".join(r[5:]), " 小中大"[len(r) - 5])))
                     in_jar.add((r[1], r[3]) if len(r) == 8 else None)
                 else:
-                    rows.append((int(r[3]), "普通%s" % r[1], r[3] + ("舊" if r[2] == "舊" else ""), "5 王證", r[4], "｜".join(r[5:])))
-        rows = [x for x in rows if not (x[2].isdigit() and (x[1][2:], x[2]) in in_jar)]      # 小壺也出同一顆，就只列小壺
+                    rows.append((int(r[3]), "普通%s" % r[1], r[3] + ("舊" if r[2] == "舊" else "新"), "5 王證", r[4], "｜".join(r[5:])))
+        rows = [x for x in rows if not (x[2].endswith("新") and (x[1][2:], x[2][:-1]) in in_jar)]      # 小壺也出同一顆，就只列小壺
     if "深夜" in kinds:
         code, out = run([build("deep"), "find", seed, a.pos, a.max, file])
         if code:
@@ -261,6 +261,8 @@ def find(a):
     for pos, kind, code, price, color, what in rows[:a.show]:
         print("%s  代號 %s（約 %d 輪，%s）  %s｜%s" % (kind, code, round((pos - a.pos) / (4 * a.flip)), price, color, what))
     print("共 %d 個（往後 %d 個位置內）%s" % (len(rows), a.max, "，只列最近 %d 個" % a.show if len(rows) > a.show else ""))
+    if rows:
+        print("價格只算目標那 1 顆；中途還要買普通原石推進位置，總花費看 route")
 
 
 def locate(a):
@@ -438,6 +440,9 @@ def print_murk(a):
 
 
 def route(a):
+    for raw in a.target:                        # 同一個位置，不同原石會抽到不同遺物，只給數字會排錯目標
+        if raw.isdigit():
+            sys.exit("代號 %s 不完整，要連後面的字一起抄，例如 %s小壺。寫法是 %s：小壺普通、小壺（深夜）、收藏家（深夜）、新、舊" % (raw, raw, raw + "＋原石種類"))
     if not a.sigil:
         return print_murk(a)
     if any(target_of(r)[0] in ("小壺普通", "小壺", "收藏家") for r in a.target):
