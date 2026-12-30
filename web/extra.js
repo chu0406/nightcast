@@ -10,6 +10,12 @@ const paint=()=>{SAY=on?cn:x=>x;document.documentElement.lang=on?"zh-Hans":"zh-H
 new MutationObserver(l=>{for(const m of l)if(m.type==="childList")m.addedNodes.forEach(walk);else walk(m.target)}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTR});
 $("#lang").onclick=()=>{on=!on;WEB.put("cn",on);paint()};paint();
 }
+/* ---------- 切換使用者：資料都在這個瀏覽器，換人就重新載入 ---------- */
+const setUser=u=>{WEB.put("user",u);location.reload()};
+{
+$("#user").onchange=act(async()=>{const u=$("#user").value;if(state.status==="running"&&!await ask("正在找種子，切換使用者會先停下來。之後切回來再按「開始找種子」，會接著找。要切換嗎？"))return $("#user").value=ME;await api("wish/save",{wish:WISH});await saveDraft(true);setUser(u)});
+$("#deluser").hidden=ME==="我";$("#deluser").onclick=act(async()=>{if(await ask(`要刪除「${ME}」嗎？\n他的清單、紀錄和進度都會刪掉，不能復原。`)){await api("user/delete");location.reload()}});
+}
 /* ---------- 網頁版多出來的：貼上文字、範例、運算方式 ---------- */
 {
 const put=list=>act(async()=>{R.fill(list,5);await saveDraft(true)})();

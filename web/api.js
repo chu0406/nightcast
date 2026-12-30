@@ -116,11 +116,14 @@ function plan(odd, useGPU, few) {
 }
 
 /* ---------- 存在這個瀏覽器裡的資料 ---------- */
-const memory = {};
-const get = (k, d) => { try { const v = localStorage.getItem("nightcast-" + k); return v === null ? memory[k] ?? d : JSON.parse(v) } catch { return memory[k] ?? d } };
+const memory = {}, OWN = ["wish", "history", "draft", "session", "progress", "shop"], FIRST = "我";      // OWN：每個使用者分開存
+const raw = (k, d) => { try { const v = localStorage.getItem("nightcast-" + k); return v === null ? memory[k] ?? d : JSON.parse(v) } catch { return memory[k] ?? d } };
+const users = () => [FIRST, ...raw("users", [])], me = users().includes(raw("user", FIRST)) ? raw("user", FIRST) : FIRST;
+const own = (k, who = me) => OWN.includes(k) && who !== FIRST ? `@${who}/${k}` : k;      // 第一個使用者沿用原本的位置，舊資料不用搬
+const get = (k, d) => raw(own(k), d);
 /* 遊戲改過名稱的詞條，舊存檔換成新的 */
 try { for (const k of Object.keys(localStorage)) if (k.startsWith("nightcast-")) { const v = localStorage.getItem(k); let n = v; for (const [a, b] of Object.entries(ENGINE.renamed)) n = n.replaceAll(a, b); if (n !== v) localStorage.setItem(k, n) } } catch {}
-const put = (k, v) => { memory[k] = v; try { localStorage.setItem("nightcast-" + k, JSON.stringify(v)) } catch {} };
+const save = (k, v) => { memory[k] = v; try { localStorage.setItem("nightcast-" + k, JSON.stringify(v)) } catch {} }, put = (k, v) => save(own(k), v);
 const flip = () => get("shop", {}).flip || 141, jar = () => get("shop", {}).jar || 69;
 const lastStart = () => { const h = get("history", []).filter(x => !x.odd).at(-1); return h ? h.first + (h.source.startsWith("小壺") ? flip() - jar() : 0) : null };
 
@@ -327,13 +330,16 @@ async function locate(q) {
 
 /* ---------- 和 app.py 的 api() 相同的入口 ---------- */
 const API = {
-  init: () => ({names: ENGINE.normal, fold: ENGINE.fold, alias: ENGINE.alias, deep: ENGINE.deep, strong: ENGINE.strong, curses: ENGINE.curses, wish: get("wish", null), history: get("history", []), users: ["我"], flip: flip(), jar: jar(), ocr: false, draft: get("draft", {id: 0, source: null, relics: []}), session: get("session", null), start: lastStart()}),
-  state: () => ({...state, user: "我", draft: get("draft", {id: 0}).id}),
+  init: () => ({names: ENGINE.normal, fold: ENGINE.fold, alias: ENGINE.alias, deep: ENGINE.deep, strong: ENGINE.strong, curses: ENGINE.curses, wish: get("wish", null), history: get("history", []), users: users(), flip: flip(), jar: jar(), ocr: false, draft: get("draft", {id: 0, source: null, relics: []}), session: get("session", null), start: lastStart()}),
+  state: () => ({...state, user: me, draft: get("draft", {id: 0}).id}),
   draft: q => { const d = get("draft", {id: 0, source: null, relics: []}); if (q.relics) { Object.assign(d, {id: d.id + 1, relics: q.relics.slice(0, 20), source: q.source}); put("draft", d) } return d },
   "scan/start": scanStart, "scan/stop": () => { if (job) job.stop = true; return {} },
   "wish/save": q => { const w = {bad: q.wish.bad, goals: q.wish.goals.map(g => ({...g, slots: g.slots.filter(s => s.length)})).filter(g => g.slots.length).slice(0, 60)}; put("wish", w); return w },
   find: q => findAll(q.seed, q.pos, q.far), route: q => routeAll(q.seed, q.pos, q.in_jar, q.codes), locate,
   session: q => { if ("session" in q) put("session", q.session); return get("session", null) || {} },
+  "user/add": q => { const name = String(q.name).replace(/[\\/:*?"<>|.\x00-\x1f]/g, "").trim().slice(0, 40); if (!name) throw new Error("請輸入名稱"); if (users().includes(name)) throw new Error("已經有這個名字");
+    save("users", users().slice(1).concat(name)); const w = get("wish", null); if (w) save(own("wish", name), w); return {name} },
+  "user/delete": () => { if (me === FIRST) throw new Error("第一個使用者不能刪除"); save("users", users().slice(1).filter(u => u !== me)); for (const k of OWN) { delete memory[own(k)]; try { localStorage.removeItem("nightcast-" + own(k)) } catch {} } save("user", FIRST); return {} },
   "shop/save": q => { if (!(q.flip >= 3 && q.flip <= 300 && q.jar >= 1 && q.jar <= 300)) throw new Error("數字不合理，全部解鎖時看板是 141、小壺是 69"); put("shop", {flip: q.flip, jar: q.jar}); return {} }};
-return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, run, gpuNote: () => gpuNote};
+return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, me, run, gpuNote: () => gpuNote};
 })();
