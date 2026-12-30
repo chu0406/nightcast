@@ -376,19 +376,27 @@ def target_of(raw):
     return "新", int(raw)
 
 
-def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=15, in_jar=False):
+def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
     """不花王證補位置的路線。回傳可直接顯示的步驟、花費與下一個位置。"""
     end, what, sigil = KINDS[kind]
     get = used(seed)
-    p = murk.plan(get, cur, t, end, flip, jar, tail, in_jar)
+    ends = None
+    if kind == "小壺普通":                                  # 目標可以是同一次買的最後一顆，省掉一步
+        ends = murk.finals(get(max(t - 60, 0), 61), max(t - 60, 0), t, 1, 10)
+    elif kind == "小壺":                                    # 暗淡原石一顆 1,800，等於 3 顆普通的，最多 3 顆
+        b = max(t - 40, 0)
+        ends = murk.finals(run([build("deep"), "used", seed, b, 41])[1].strip(), b, t, 3, 3)
+    p = murk.plan(get, cur, t, end, flip, jar, tail, in_jar, {k: v for k, v in ends.items() if k >= cur} if ends else None)
     if p is None:
         return None
-    assert murk.walk(get, cur, p, flip, jar) == t
+    start, many = murk.walk(get, cur, p, flip, jar), p.pop()[1]
     steps, stones, loops, opens, at = [], 0, 0, 0, cur
+    assert ends[start][1] == many if ends else start == t
     for i, s in enumerate(p):
         if s[0] == "board":
             at += flip
-            steps.append({"type": "board", "do": "離開目前的商店，打開收藏家看板，停在第 1 頁"})
+            here = i == 0 and not in_jar                      # 上一顆在收藏家買，人還在看板；重新打開也會前進，不能省
+            steps.append({"type": "board", "again": here, "do": "離開收藏家看板，再重新打開，停在第 1 頁（這次打開也算數，不能省略）" if here else "離開目前的商店，打開收藏家看板，停在第 1 頁"})
         elif s[0] == "loop":
             loops += s[1]
             at += s[1] * murk.LOOP * flip
@@ -408,15 +416,18 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=15, in_jar=False):
             at += sum(u for _, u in got) + jar
         steps[-1]["after"] = at
     if kind == "小壺普通":
-        goal, n = jar_at(seed, t)[0]
+        got = jar_at(seed, start, many)
     elif kind in ("新", "舊"):
-        goal, n = dump(seed, kind == "舊", [t])[t], 4
+        got = [(dump(seed, kind == "舊", [t])[t], 4)]
     else:
-        goal, n = deep_at(seed, end, t)[0]
-    steps.append({"type": "buy", "n": 1, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
-                  "at": t, "do": "買 1 顆%s＝目標" % what, "expect": [goal], "final": True})
+        got = deep_at(seed, end, start, many)
+    goal, n = got[-1]
+    assert start + sum(u for _, u in got[:-1]) == t
+    steps.append({"type": "buy", "n": many, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
+                  "at": start, "do": "買 1 顆%s＝目標" % what if many == 1 else "一次買 %d 顆%s，最後 1 顆就是目標" % (many, what),
+                  "expect": [x for x, _ in got[:3]] if many > 3 else [x for x, _ in got], "goal_text": goal, "final": True})
     return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "jar": opens,
-            "murk": stones * murk.PRICE + {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
+            "murk": stones * murk.PRICE + many * {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
             "next": t + n + (jar if end == "jar" else flip), "in_jar": end == "jar", "kind": kind}
 
 
@@ -432,7 +443,9 @@ def print_murk(a):
         for i, s in enumerate(r["steps"], 1):
             print("%d. %s" % (i, s["do"]))
             for k, x in enumerate(s.get("expect", []), 1):
-                print("     %s應該是：%s" % ("" if s.get("final") else "第 %d 顆" % k, x))
+                print("     %s應該是：%s" % ("" if s["n"] == 1 else "第 %d 顆" % k, x))
+            if s.get("final") and s["n"] > 3:
+                print("     第 %d 顆應該是：%s" % (s["n"], s["goal_text"]))
         cur, in_jar, murk_sum, sigil = r["next"], r["in_jar"], murk_sum + r["murk"], sigil + r["sigil"]
         print("   關掉結果後的位置 %d" % cur)
     if len(a.target) > 1:
@@ -454,7 +467,7 @@ def route(a):
         if not opts:
             sys.exit("從 %d 到不了 %d（太近、已經過了，或要改用小壺）" % (cur, t))
         jar, m, k, loops = min(opts, key=lambda o: (o[1] * 5 + o[0] * 2, abs(o[2] - (3 if o[0] else 2))))
-        seg = layout(jar, m, k, loops, a.tail)
+        seg = layout(jar, m, k, loops, a.tail or 10)
         pos, steps = cur + (jar * a.jar + a.flip if jar else 0), []
         for n, buy in seg:
             pos += n * 4 * a.flip
@@ -498,7 +511,7 @@ def main():
     q.add_argument("--max", type=int, default=5000000); q.set_defaults(f=locate)
     q = s.add_parser("route"); q.add_argument("seed"); q.add_argument("pos", type=int); q.add_argument("target", nargs="+")
     q.add_argument("--no-jar", action="store_true", help="只和 --sigil 一起用")
-    q.add_argument("--sigil", action="store_true"); q.add_argument("--in-jar", action="store_true", help="現在停在小壺列表"); q.add_argument("--tail", type=int, default=15); q.set_defaults(f=route)
+    q.add_argument("--sigil", action="store_true"); q.add_argument("--in-jar", action="store_true", help="現在停在小壺列表"); q.add_argument("--tail", type=int, help="核對後手按的最後幾輪，預設從 5～10 挑最省的"); q.set_defaults(f=route)
     a = p.parse_args()
     a.f(a)
 

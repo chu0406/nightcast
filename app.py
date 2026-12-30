@@ -158,7 +158,7 @@ def save_wish(w):
             if a not in KNOWN[g["kind"]]:
                 raise ValueError("%s詞條清單裡沒有「%s」，請從下拉選單選" % (g["kind"], a))
         if slots:
-            goals.append({"kind": g["kind"], "slots": slots, "colors": [c for c in COLORS if c in g["colors"]], "bad": [b for b in DEEP["負"] if b in g["bad"]]})
+            goals.append({"kind": g["kind"], "slots": slots, "colors": [c for c in COLORS if c in g["colors"]], "bad": [b for b in DEEP["負"] if b in g["bad"]], **({"off": True} if g.get("off") else {})})
     if len(goals) > 60:
         raise ValueError("最多 60 個目標")
     w = {"bad": [b for b in DEEP["負"] if b in w["bad"]], "goals": goals}
@@ -363,6 +363,7 @@ def find_all(seed, pos, far):
     if not 1 <= far <= 5000000:
         raise ValueError("「往後找」要在 1 到 5,000,000 之間")
     wish, d, rows = load_wish(), work_dir("找目標"), {}
+    wish = {**(wish or {"bad": []}), "goals": [g for g in (wish or {"goals": []})["goals"] if not g.get("off")]}      # 沒勾的這一輪不找
     if not wish["goals"]:
         raise ValueError("還沒有想要的遺物，請先在左邊新增")
 
@@ -422,7 +423,7 @@ def route_all(seed, pos, in_jar, codes):
         raise ValueError("請先選想拿的遺物")
     steps, cur, murk_sum, sigil, loops, goals = [], pos, 0, 0, 0, []
     for k, (t, kind) in enumerate(items):
-        r = cli_call(cli.murk_route, seed, cur, kind, t, flip_cost(), jar_cost(), 15, in_jar)
+        r = cli_call(cli.murk_route, seed, cur, kind, t, flip_cost(), jar_cost(), None, in_jar)
         if not r:
             raise ValueError("第 %d 顆%s到不了，請取消勾選它" % (k + 1, "離目前位置太近，" if k == 0 else "和前一顆太近，"))
         for s in r["steps"]:

@@ -6,11 +6,26 @@
 
 PRICE = 600
 LOOP = 4          # 一輪 4 頁
+SHORT = 20        # 這麼近就一次跑完，不分兩段
+TAILS = range(5, 11)      # 核對完之後手按的最後一段：5～10 輪，挑最省的
 
 
-def fill(used, base, start, goal, jar):
-    """在小壺從 start 走到 goal：開關列表（+jar）或買 1～10 顆（用掉的亂數 + jar）。
-    回傳最便宜的步驟 [('jar', 次數) | ('buy', 顆數, 位置)]。"""
+def finals(used, base, target, extra, most):
+    """小壺的目標可以是同一次購買的最後一顆：{從哪個位置開始買: (多花的成本, 共幾顆)}。used 從 base 開始。"""
+    out, level = {target: (0, 1)}, [target]
+    for n in range(2, most + 1):
+        level = [p for p in range(max(base, level[0] - 9), level[-1]) if p + int(used[p - base]) in level]
+        if not level:
+            break
+        for p in level:
+            out.setdefault(p, (extra * (n - 1), n))
+    return out
+
+
+def fill(used, base, start, goals, jar):
+    """在小壺從 start 走到 goals 其中一個（位置: (額外成本, 顆數)）：開關列表（+jar）或買 1～10 顆（用掉的亂數 + jar）。
+    回傳 (成本, 最便宜的步驟 [('jar', 次數) | ('buy', 顆數, 位置)], 走到哪個位置)。"""
+    goal = max(goals)
     best = {start: (0, None, None)}
     for p in range(start, goal + 1):
         if p not in best:
@@ -28,9 +43,11 @@ def fill(used, base, start, goal, jar):
         for to, cost, step in moves:
             if to <= goal and (to not in best or cost < best[to][0]):
                 best[to] = (cost, p, step)
-    if goal not in best:
+    ends = [g for g in goals if g in best]
+    if not ends:
         return None
-    steps, p = [], goal
+    end = min(ends, key=lambda g: (best[g][0] + goals[g][0], -g))
+    steps, p = [], end
     while best[p][1] is not None:
         steps.append(best[p][2])
         p = best[p][1]
@@ -41,61 +58,66 @@ def fill(used, base, start, goal, jar):
             out[-1] = ("jar", out[-1][1] + 1)
         else:
             out.append(s)
-    return best[goal][0], out
+    return best[end][0] + goals[end][0], out, end
 
 
-def plan(get_used, cur, target, end, flip=141, jar=69, tail=15, in_jar=False):
+def plan(get_used, cur, target, end, flip=141, jar=69, tail=None, in_jar=False, ends=None):
     """end：'jar'＝最後在小壺買，'board'＝最後在看板第 1 頁買。
-    步驟：('board',) 打開看板第 1 頁、('loop', 輪數)、('jar', 次數)、('buy', 顆數, 位置)、('final',)。
-    cur 是關掉結果後的位置；in_jar 表示現在就停在小壺列表。到不了回傳 None。"""
+    步驟：('board',) 打開看板第 1 頁、('loop', 輪數)、('jar', 次數)、('buy', 顆數, 位置)、('final', 顆數)。
+    ends 是 finals() 的結果；沒給就只買目標 1 顆。tail 沒給就從 TAILS 挑。    cur 是關掉結果後的位置；in_jar 表示現在就停在小壺列表。到不了回傳 None。"""
     goal = target - (flip if end == "board" else 0)      # 小壺階段結束時要在的位置
+    goals = ends if ends and end == "jar" else {goal: (0, 1)}
+    if in_jar and cur in goals:                          # 不用動，現在買就是
+        return [("final", goals[cur][1])]
     if goal < cur + jar:
         return None
     best = None
     full = LOOP * flip
+    tails = [tail] if tail else TAILS
 
-    def consider(steps, cost):
+    def consider(steps, cost, at):
         nonlocal best
         if best is None or cost < best[0]:
-            best = (cost, steps)
+            best = (cost, steps, goals[at][1])
 
     # 很近：不用翻頁
     if goal - cur < 1500:
-        r = fill(get_used(cur, goal - cur + 100), cur, cur, goal, jar)
+        r = fill(get_used(cur, goal - cur + 100), cur, cur, goals, jar)
         if r and r[1] and (in_jar or r[1][0][0] == "jar"):
-            consider(r[1], r[0])
+            consider(r[1], r[0], r[2])
     room = goal - cur - flip
     for spare in range(1, 5):
         loops = room // full - spare + 1
         if loops < 1:
             break
-        if loops <= tail + 5:                            # 短路線：翻完進小壺，第一批就是核對
+        if loops <= SHORT:                            # 短路線：翻完進小壺，第一批就是核對
             s = cur + flip + loops * full
             if goal - s >= jar:
-                r = fill(get_used(s, goal - s + 100), s, s, goal, jar)
-                if r and r[1][0][0] == "jar":
-                    consider([("board",), ("loop", loops)] + r[1], r[0] + 3)
+                r = fill(get_used(s, goal - s + 100), s, s, goals, jar)
+                if r and r[1] and r[1][0][0] == "jar":
+                    consider([("board",), ("loop", loops)] + r[1], r[0] + 3, r[2])
             continue
-        # 長路線：先跑大部分，在小壺核對，再手按最後 tail 輪
-        first = loops - tail
-        s = cur + flip + first * full + jar
-        if s + 9 + jar + flip + tail * full + jar > goal:
-            continue
-        u = get_used(s, 40)
-        for n in (1, 2, 3):
-            q = s
-            for _ in range(n):
-                q += int(u[q - s])
-            m = q + jar + flip + tail * full
-            if goal - m < jar:
+        # 長路線：先跑大部分，在小壺核對，再手按最後 5～10 輪
+        for t in tails:
+            first = loops - t
+            s = cur + flip + first * full + jar
+            if s + 2 + jar + flip + t * full + jar > goal:
                 continue
-            r = fill(get_used(m, goal - m + 100), m, m, goal, jar)
-            if r and r[1][0][0] == "jar":
-                consider([("board",), ("loop", first), ("jar", 1), ("buy", n, s), ("board",), ("loop", tail)] + r[1],
-                         r[0] + 5 + n)
+            u = get_used(s, 40)
+            for n in (1, 2, 3):
+                q = s
+                for _ in range(n):
+                    q += int(u[q - s])
+                m = q + jar + flip + t * full
+                if goal - m < jar:
+                    continue
+                r = fill(get_used(m, goal - m + 100), m, m, goals, jar)
+                if r and r[1] and r[1][0][0] == "jar":
+                    consider([("board",), ("loop", first), ("jar", 1), ("buy", n, s), ("board",), ("loop", t)] + r[1],
+                             r[0] + 5 + n + (t - tails[0]) * 0.3, r[2])      # 差不多便宜時，手按的輪數少一點
     if not best:
         return None
-    steps = best[1] + ([("board",)] if end == "board" else []) + [("final",)]
+    steps = best[1] + ([("board",)] if end == "board" else []) + [("final", best[2])]
     return steps
 
 

@@ -46,7 +46,7 @@ h2{font-size:17px;margin:0 0 10px}h2 .mut{font-weight:400;font-size:14px}
 progress{width:100%;height:10px;accent-color:var(--acc)}
 .two{display:grid;grid-template-columns:minmax(330px,400px) 1fr;gap:16px;align-items:start}
 .goal{border-top:1px solid var(--line);padding:9px 0}.goal>.head{display:grid;grid-template-columns:auto 1fr auto;gap:9px;align-items:start;cursor:pointer;width:100%;border:0;background:none;padding:0;text-align:left}
-.goal .edit{padding:10px 0 4px;display:grid;gap:10px}.goal.sel>.head .txt{color:var(--acc)}
+.goal{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:4px}.goal>.on{padding:2px 8px 8px 0;cursor:pointer;line-height:1}.goal>.on input{width:18px;height:18px;margin:0}.goal.off>.head{opacity:.45}.goal>.edit{grid-column:1/-1}.goal .edit{padding:10px 0 4px;display:grid;gap:10px}.goal.sel>.head .txt{color:var(--acc)}
 .tag{font-size:12px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}.tag.deep{border-color:#8a63d2;color:#8a63d2}
 .tag.deep{border-color:light-dark(#8a63d2,#b79bf5);color:light-dark(#8a63d2,#b79bf5)}
 .near{white-space:nowrap;font-weight:600}.levels{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}.chip{padding:3px 11px;border-radius:99px;font-size:13px}.chip.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
@@ -102,6 +102,7 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
   <details id="commonbox"><summary>共用：不要的負面效果（<span id="commonn"></span>）</summary><p class="mut small" style="margin:6px 0">套用到所有深夜目標，出現任何一個就不列出來。</p><div id="common" class="bads"></div></details>
   <button class="link small" id="merge" hidden></button>
   <div class="row" style="margin:12px 0"><button id="addn">＋ 普通</button><button id="addd">＋ 深夜</button><span class="mut small" id="saved"></span></div>
+  <div class="row" id="onbar"><span class="mut small" id="onn"></span><button class="link" id="onall">全選</button><button class="link" id="onnone">全不選</button></div>
   <div id="goals"></div>
   <div class="row" style="border-top:1px solid var(--line);padding-top:12px;margin-top:6px"><button id="wsave">存成 .txt</button><button id="wload">載入 .txt</button><input type="file" id="wfile" accept=".txt,text/plain" hidden><span class="mut small" id="wmsg"></span></div>
   <p class="mut small" style="margin:6px 0 0">清單會自動存在這個瀏覽器，重開也還在。換裝置、清除瀏覽資料之前，先存成檔案。</p></div>
@@ -123,8 +124,8 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
 </main></div>
-<script src="engine.js?v=71c0e361"></script>
-<script src="api.js?v=75669516"></script>
+<script src="engine.js?v=4b8b434a"></script>
+<script src="api.js?v=fb11c7a9"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
@@ -244,8 +245,14 @@ function badList(on,changed){return D.curses.map(b=>el("label",{},el("input",{ty
 function drawWish(){$("#commonn").textContent=WISH.bad.length;$("#common").replaceChildren(...badList(WISH.bad,(b,on)=>{WISH.bad=on?[...WISH.bad,b]:WISH.bad.filter(x=>x!==b);$("#commonn").textContent=WISH.bad.length;saveWish()}));
   const all=new Set([...WISH.bad,...WISH.goals.flatMap(g=>g.bad)]);$("#merge").hidden=!WISH.goals.some(g=>g.bad.length);$("#merge").textContent=`把各目標自己勾的也併進共用（共 ${all.size} 個）`;
   $("#merge").onclick=()=>{WISH.bad=D.curses.filter(b=>all.has(b));for(const g of WISH.goals)g.bad=[];drawWish();saveWish()};
+  drawOn();
   $("#goals").replaceChildren(...WISH.goals.map(goalRow),...(WISH.goals.length?[]:[el("p",{className:"mut",textContent:"還沒有目標。按上面的「＋ 普通」或「＋ 深夜」新增。"}),el("button",{className:"link",textContent:"加入一個範例",onclick:()=>{WISH.goals=[example()];OPEN=-1;drawWish();saveWish()}})]),
     ...(isExample()?[el("p",{className:"mut small",textContent:"這是範例，要同時有三條詞條：打倒黑夜入侵者加攻擊力、武器附加凍傷、戰技改成血刃。三條都中很少見，想容易一點就刪掉一條。點開可以修改或刪除。"})]:[]))}
+/* 勾選的才會在這一輪找，沒勾的留在清單裡 */
+const drawOn=()=>{const n=WISH.goals.length,k=WISH.goals.filter(g=>!g.off).length;$("#onbar").hidden=n<2;$("#onn").textContent=`只找勾選的：${k}／${n}`;$("#onall").disabled=k===n;$("#onnone").disabled=!k};
+const setOn=on=>{for(const g of WISH.goals)on?delete g.off:g.off=true;FILTER.goal=null;drawWish();saveWish()};
+$("#onall").onclick=()=>setOn(true);$("#onnone").onclick=()=>setOn(false);
+const wanted=()=>WISH.goals.filter(g=>!g.off&&g.slots.some(s=>s.length));
 /* 範例，第一次使用時放一個 */
 const example=()=>({kind:"普通",slots:[["每次打倒黑夜入侵者，能提升攻擊力"],["出擊時的武器，附加異常狀態凍傷"],["出擊時，武器戰技改為「血刃」 ※僅限能使用的武器類別"]],colors:[],bad:[]});
 const isExample=()=>WISH.goals.length===1&&goalKey(WISH.goals[0])===goalKey(example());
@@ -254,12 +261,12 @@ const isExample=()=>WISH.goals.length===1&&goalKey(WISH.goals[0])===goalKey(exam
 const COMMON="共用不要",whole=(list,t)=>{const q=plain(t);if(!q)return null;const e=list.find(n=>plain(n)===q);if(e)return e;const m=list.filter(n=>plain(n).includes(q));return m.length===1?m[0]:null};
 function wishText(){const live=WISH.goals.filter(g=>g.slots.some(s=>s.length)),bads=l=>D.curses.filter(b=>l.includes(b)).join(", ");
   return SAY(["# Nightcast 想要的遺物。一行一個目標，可以自己改：種類 | 顏色 | 詞條 | 詞條 | 詞條","# 「目標」是普通遺物，「深夜」是深夜遺物；同一格用「 或 」隔開代表都可以；顏色不限寫「任意」",...(WISH.bad.length?[`# ${COMMON}: ${bads(WISH.bad)}`]:[]),
-    ...live.map(g=>{const no=g.kind==="深夜"?bads([...WISH.bad,...g.bad]):"";return [g.kind==="深夜"?"深夜":"目標",g.colors.join("")||"任意",...g.slots.filter(s=>s.length).map(s=>s.map(short).join(" 或 ")),...(no?["不要: "+no]:[])].join(" | ")})].join("\n")+"\n")}
+    ...live.map(g=>{const no=g.kind==="深夜"?bads([...WISH.bad,...g.bad]):"";return (g.off?"# 沒勾：":"")+[g.kind==="深夜"?"深夜":"目標",g.colors.join("")||"任意",...g.slots.filter(s=>s.length).map(s=>s.map(short).join(" 或 ")),...(no?["不要: "+no]:[])].join(" | ")})].join("\n")+"\n")}
 function readWish(text){const goals=[],no=[],C={红:"紅",蓝:"藍",黄:"黃",绿:"綠"};let common=[];
   const bads=t=>t.split(/[,;；]/).filter(x=>x.trim()).map(x=>{const f=whole(D.curses,x);if(!f)no.push(x.trim());return f}).filter(Boolean);
   for(let l of text.replace(/^\uFEFF/,"").split(/\r?\n/)){l=l.trim().replaceAll("｜","|");const c=l.match(/^#\s*共用不要\s*[:：](.*)$/);if(c){common=bads(c[1]);continue}
-    if(!l||l[0]==="#")continue;const p=l.split("|").map(x=>x.trim()),kind={目標:"普通",目标:"普通",普通:"普通",深夜:"深夜"}[p[0]];if(!kind||p.length<3){no.push(l.slice(0,30));continue}
-    const g={kind,slots:[],colors:[...new Set([...p[1]].map(x=>C[x]||x).filter(x=>COLORS.includes(x)))],bad:[]};let ok=true;
+    const off=/^#\s*[沒没]勾\s*[:：]/.test(l);if(off)l=l.replace(/^#\s*[沒没]勾\s*[:：]\s*/,"");if(!l||l[0]==="#")continue;const p=l.split("|").map(x=>x.trim()),kind={目標:"普通",目标:"普通",普通:"普通",深夜:"深夜"}[p[0]];if(!kind||p.length<3){no.push(l.slice(0,30));continue}
+    const g={kind,...(off?{off:true}:{}),slots:[],colors:[...new Set([...p[1]].map(x=>C[x]||x).filter(x=>COLORS.includes(x)))],bad:[]};let ok=true;
     if(!g.colors.length&&p[1]!=="任意"){no.push(p[1]||l.slice(0,30));continue}
     for(const x of p.slice(2)){if(/^不要/.test(x)){if(kind==="深夜")g.bad=bads(x.replace(/^不要\s*[:：]?/,""));continue}if(!x)continue;
       const s=x.split(/ 或 | \/ /).map(t=>{const f=whole(listOf(kind),t);if(!f){no.push(t);ok=false}return f});if(ok)g.slots.push([...new Set(s)].sort())}
@@ -278,8 +285,9 @@ $("#wfile").onchange=act(async e=>{const f=e.target.files[0];e.target.value="";i
   $("#wmsg").textContent=`載入 ${add.length} 個`+(r.goals.length>add.length?`，${r.goals.length-add.length} 個重複略過`:"")+(all.length>60?"，超過 60 個的沒有放進來":"")+(r.no.length?`。認不出：${r.no.slice(0,5).join("、")}`:"")});
 const goalKey=g=>JSON.stringify([g.kind,g.slots,g.colors]);
 function nearOf(g){if(!HITS)return "";const i=HITS.keys.indexOf(goalKey(g));const x=HITS.goals[i];return x?x.near==null?"沒有":num(x.near)+" 輪":""}
-function goalRow(g,i){const open=OPEN===i,d=el("div",{className:"goal"+(FILTER.goal===i?" sel":"")});
+function goalRow(g,i){const open=OPEN===i,d=el("div",{className:"goal"+(FILTER.goal===i?" sel":"")+(g.off?" off":"")});
   const near=nearOf(g);
+  d.append(el("label",{className:"on",title:"勾選的才會找"},el("input",{type:"checkbox",checked:!g.off,ariaLabel:"要找這個目標",onchange:x=>{x.target.checked?delete g.off:g.off=true;if(FILTER.goal===i)FILTER.goal=null;d.classList.toggle("off",!!g.off);drawOn();saveWish()}})));
   d.append(el("button",{className:"head",onclick:()=>{OPEN=open?-1:i;drawWish()}},el("span",{className:"tag"+(g.kind==="深夜"?" deep":""),textContent:g.kind}),
     el("span",{className:"txt"},...(open?[el("span",{className:"mut",textContent:"編輯中，改完會自動儲存"})]:g.slots.some(s=>s.length)?g.slots.filter(s=>s.length).map(s=>el("span",{className:"a",style:"display:block",textContent:slotText(s)})):[el("span",{className:"mut",textContent:"（還沒選詞條）"})]),
       g.colors.length?el("span",{className:"row",style:"gap:4px"},...g.colors.map(c=>el("span",{className:"dot c"+c}))):null),
@@ -294,14 +302,14 @@ function goalRow(g,i){const open=OPEN===i,d=el("div",{className:"goal"+(FILTER.g
   d.append(e);return d}
 for(const [id,kind] of [["#addn","普通"],["#addd","深夜"]])$(id).onclick=()=>{WISH.goals.unshift({kind,slots:[[],[],[]],colors:[],bad:[]});OPEN=0;FILTER.goal=null;drawWish()};
 let findNo=0;
-async function find(){const me=++findNo;if(!SES.seed)return drawHits();if(!WISH.goals.some(g=>g.slots.some(s=>s.length)))return drawHits();
-  $("#total").textContent="查詢中…";try{const live=WISH.goals.filter(g=>g.slots.some(s=>s.length)),keys=live.map(goalKey),r=await api("find",{seed:SES.seed,pos:SES.pos,far:+$("#far").value});if(me!==findNo)return;r.keys=keys;r.live=live;HITS=r;
+async function find(){const me=++findNo;if(!SES.seed)return drawHits();if(!wanted().length){HITS=null;PICK.clear();$("#total").textContent="";return drawHits()}
+  $("#total").textContent="查詢中…";try{const live=wanted(),keys=live.map(goalKey),r=await api("find",{seed:SES.seed,pos:SES.pos,far:+$("#far").value});if(me!==findNo)return;r.keys=keys;r.live=live;HITS=r;
     for(const c of [...PICK])if(!r.rows.some(x=>x.code===c))PICK.delete(c);const y=scrollY;if(!document.activeElement?.closest?.(".goal .edit"))drawWish();drawHits();scrollTo(0,y)}
   catch(e){if(me===findNo){$("#total").textContent="";say(e.message)}}}
 $("#far").onchange=()=>find();
 function drawHits(){const box=$("#hits"),f=$("#filters");drawPick();f.replaceChildren();
   if(!SES.seed){$("#total").textContent="";box.replaceChildren(el("p",{className:"mut",textContent:"先找到種子，這裡就會列出普通和深夜的目標。想要的清單可以先準備好。"}));return}
-  if(!HITS){box.replaceChildren(el("p",{className:"mut",textContent:"左邊加上想要的遺物，就會開始找。"}));return}
+  if(!HITS){box.replaceChildren(el("p",{className:"mut",textContent:WISH.goals.length&&WISH.goals.every(g=>g.off)?"清單裡沒有勾選的目標。勾起這次想找的，就會開始找。":"加上想要的遺物，就會開始找。"}));return}
   const chip=(t,on,fn)=>el("button",{className:"chip"+(on?" on":""),textContent:t,onclick:()=>{fn();drawHits()}});
   f.append(...["","普通","深夜"].map(k=>chip(k||"全部",FILTER.kind===k,()=>FILTER.kind=k)),chip("不花王證",FILTER.free,()=>FILTER.free=!FILTER.free));
   if(FILTER.goal!=null)f.append(chip("只看選定的目標 ✕",true,()=>{FILTER.goal=null;drawWish()}));
@@ -323,16 +331,16 @@ const likely=f=>{const p=f.filter(x=>x.pages!=null&&Math.abs(x.pages)<=400),miss
 async function plan(codes){const r=await api("route",{seed:SES.seed,pos:SES.pos,in_jar:!!SES.in_jar,codes});r.in_jar=!!SES.in_jar;await setSes({...SES,route:r,at:0},true);PICK.clear();FIX=false;drawHits();show("run")}
 
 /* ---------- 3 跑路線：一次只看一步 ---------- */
-const brief=s=>s.final?"買目標":s.type==="board"?"打開收藏家看板":s.type==="loop"?`跑 ${num(s.n)} 輪`:s.type==="jar"?`開小壺 ${s.n} 次`:`買 ${s.n} 顆核對`;
+const brief=s=>s.final?s.n>1?`買 ${s.n} 顆，最後 1 顆是目標`:"買目標":s.type==="board"?s.again?"重新打開收藏家看板":"打開收藏家看板":s.type==="loop"?`跑 ${num(s.n)} 輪`:s.type==="jar"?`開小壺 ${s.n} 次`:`買 ${s.n} 顆核對`;
 const goalName=t=>t[0]+"，"+short(t.replace(/^.(，.，..：|｜)/,"").split(/／|｜/)[0].replace(/（.*/,""))+"…";
 function relicText(t){const m=t.match(/^([紅藍黃綠])(?:，(.)，(..)：|｜)(.*)$/);if(!m)return [el("span",{textContent:t})];const parts=(m[2]?m[4].split("／"):m[4].split("｜")).map(short);
   return [el("span",{className:"dot c"+m[1]}),el("div",{},m[2]?el("div",{className:"mut small",textContent:`${m[1]}・${m[2]}・${m[3]}`}):el("div",{className:"mut small",textContent:m[1]+"・大"}),...parts.map(p=>el("div",{textContent:p})))]}
 function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:t}),p=t=>el("p",{textContent:t});
-  if(s.type==="board")return [h("離開小壺，打開",b("收藏家看板")),p("停在第 1 頁，先不要翻頁。")];
+  if(s.type==="board")return s.again?[h("離開看板，再",b("重新打開")),p("你現在就在收藏家。先離開看板，再打開一次，停在第 1 頁。"),p("重新打開也會往前進，這一步不能省略。")]:[h("離開小壺，打開",b("收藏家看板")),p("停在第 1 頁，先不要翻頁。")];
   if(s.type==="loop")return [h("跑 ",b(num(s.n)+" 輪")),p(`從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 ${num(s.n)} 次。`),p("最後手動按一下 R1，回到第 1 頁。"),p("按鍵精靈只要設長按 R1 的次數，最後那一下自己按，不能漏。")];
   if(s.type==="jar")return s.again?[h("離開小壺再打開，共 ",b(s.n+" 次")),p("只打開商品列表，不要買東西。最後一次停在商品列表。")]:[h("離開看板，打開小壺 ",b(s.n+" 次")),p(s.n>1?"每次打開商品列表就離開，不要買東西。最後一次停在商品列表。":"停在商品列表。")];
   const shop=SRC.find(x=>x[0]===s.source),what=shop[1].split("・")[1];
-  return [h(s.final?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`)]}
+  return [h(s.final&&s.n<2?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`),...(s.final&&s.n>1?[el("p",{},"最後一顆（第 ",b(s.n)," 顆）就是目標，要一次買齊，不能分開買。")]:[])]}
 function drawRun(){const box=$("#run"),r=SES.route;
   if(!r){box.replaceChildren(el("div",{className:"card"},el("p",{className:"mut",textContent:"還沒有路線。到「選遺物」勾選想拿的，再按「排路線」。"}),el("button",{className:"go",textContent:"去選遺物",onclick:()=>show("pick")})));return}
   const at=SES.at||0,s=r.steps[at],list=el("div",{className:"card list",style:"padding:10px"});let g=-1;
@@ -341,7 +349,7 @@ function drawRun(){const box=$("#run"),r=SES.route;
   const card=el("div",{className:"card now"});
   if(!s){card.append(el("h1",{textContent:r.goals.length>1?"全部拿到了":"拿到了"}),el("p",{textContent:"關掉抽獎結果後，位置已經更新。可以用同一個種子繼續找，或重開遊戲換種子。"}),el("div",{className:"row"},el("button",{className:"go big",textContent:"用這個種子繼續找",onclick:()=>{HITS=null;show("pick")}}),el("button",{textContent:"換新種子",onclick:newSeed})))}
   else{const buy=s.type==="buy";card.append(...[el("div",{className:"mut",textContent:`第 ${at+1} 步，共 ${r.steps.length} 步`}),...stepCard(s),
-      buy&&el("div",{className:"exp"},el("b",{textContent:s.final?"應該抽到目標：":s.n>1?`應該依序抽到${s.n>s.expect.length?`（只列前 ${s.expect.length} 顆）`:""}：`:"應該抽到："}),...s.expect.map((x,i)=>el("div",{className:"row"},s.expect.length>1?el("span",{className:"mut",textContent:i+1}):null,...relicText(x)))),
+      buy&&el("div",{className:"exp"},el("b",{textContent:s.final&&s.n<2?"應該抽到目標：":s.n>1?`應該依序抽到${s.n>s.expect.length?`（只列前 ${s.expect.length} 顆）`:""}：`:"應該抽到："}),...s.expect.map((x,i)=>el("div",{className:"row"},s.expect.length>1?el("span",{className:"mut",textContent:i+1}):null,...relicText(x))),...(s.final&&s.n>s.expect.length?[el("b",{textContent:`第 ${s.n} 顆＝目標：`}),el("div",{className:"row"},el("span",{className:"mut",textContent:s.n}),...relicText(s.goal_text))]:[])),
       el("div",{className:"row"},el("button",{className:"go big",id:"next",textContent:buy?s.final?"拿到了，關掉結果":"一樣，關掉結果":"做完了，下一步",onclick:()=>go(at+1)}),buy?el("button",{className:"big",textContent:"不一樣",onclick:()=>{FIX=!FIX;drawRun()}}):null,at?el("button",{textContent:"上一步",onclick:()=>go(at-1)}):null),
       at===0&&el("p",{className:"mut small",textContent:`全程約 ${num(r.loops)} 輪、${num(r.murk)} 暗痕${r.sigil?`、${r.sigil} 王證`:"，不用王證"}。途中不要出擊、休眠、關遊戲，也不要多買或多翻。`}),
       buy&&FIX&&fixBox(s)].filter(Boolean))}

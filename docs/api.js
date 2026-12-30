@@ -210,7 +210,7 @@ const PRICE = {"新": [0, 5], "舊": [0, 5], "小壺普通": [600, 0], "小壺":
 const splitAffix = t => { for (const b of ENGINE.curses) if (t.endsWith("（" + b + "）")) return {name: t.slice(0, -b.length - 2), bad: b}; return {name: t} };
 async function findAll(seed, pos, far) {
   if (!(far >= 1 && far <= 5e6)) throw new Error("「往後找」要在 1 到 5,000,000 之間");
-  const wish = get("wish", {bad: [], goals: []}), rows = new Map; if (!wish.goals.length) throw new Error("還沒有想要的遺物，請先在左邊新增");
+  const all = get("wish", {bad: [], goals: []}), wish = {...all, goals: all.goals.filter(g => !g.off)}, rows = new Map; if (!wish.goals.length) throw new Error("還沒有想要的遺物，請先在左邊新增");
   const add = (goal, kind, p, color, affixes, size) => { const code = p + (kind === "新" ? "" : kind); let r = rows.get(code);
     if (!r) rows.set(code, r = {code, kind, deep: kind === "小壺" || kind === "收藏家", pos: p, color, size, loops: Math.round((p - pos) / (4 * flip())), affixes, murk: PRICE[kind][0], sigil: PRICE[kind][1], goals: []}); if (!r.goals.includes(goal)) r.goals.push(goal) };
   for (const [kind, tag] of [["普通", "目標"], ["深夜", "深夜"]]) {
@@ -228,51 +228,71 @@ async function findAll(seed, pos, far) {
 }
 
 /* ---------- 排路線（murk.py 與 cli.murk_route） ---------- */
-function fill(used, base, start, goal, jar) {
-  const best = new Map([[start, [0, null, null]]]);
+const SHORT = 20, TAILS = [5, 6, 7, 8, 9, 10];
+/* 小壺的目標可以是同一次購買的最後一顆：從哪個位置開始買 → [多花的成本, 共幾顆] */
+function finals(used, base, target, extra, most) {
+  const out = new Map([[target, [0, 1]]]); let level = [target];
+  for (let n = 2; n <= most; n++) {
+    const next = []; for (let p = Math.max(base, level[0] - 9); p < level.at(-1); p++) if (level.includes(p + +used[p - base])) next.push(p);
+    if (!next.length) break; level = next; for (const p of level) if (!out.has(p)) out.set(p, [extra * (n - 1), n]);
+  }
+  return out;
+}
+function fill(used, base, start, goals, jar) {
+  const goal = Math.max(...goals.keys()), best = new Map([[start, [0, null, null]]]);
   for (let p = start; p <= goal; p++) {
     if (!best.has(p)) continue;
     const c = best.get(p)[0], moves = [[p + jar, c + 1, ["jar", 1]]]; let q = p;
     for (let n = 1; n < 11; n++) { if (q - base >= used.length) break; q += +used[q - base]; if (q + jar > goal) break; moves.push([q + jar, c + 2 + n, ["buy", n, p]]) }
     for (const [to, cost, step] of moves) if (to <= goal && (!best.has(to) || cost < best.get(to)[0])) best.set(to, [cost, p, step]);
   }
-  if (!best.has(goal)) return null;
-  const steps = []; for (let p = goal; best.get(p)[1] !== null; p = best.get(p)[1]) steps.push(best.get(p)[2]);
+  const total = g => best.get(g)[0] + goals.get(g)[0], ends = [...goals.keys()].filter(g => best.has(g)).sort((a, b) => total(a) - total(b) || b - a); if (!ends.length) return null;
+  const steps = [], end = ends[0]; for (let p = end; best.get(p)[1] !== null; p = best.get(p)[1]) steps.push(best.get(p)[2]);
   const out = []; for (const s of steps.reverse()) if (s[0] === "jar" && out.at(-1)?.[0] === "jar") out[out.length - 1] = ["jar", out.at(-1)[1] + 1]; else out.push(s);
-  return [best.get(goal)[0], out];
+  return [total(end), out, end];
 }
-function planRoute(used, cur, target, end, flip, jar, tail, inJar) {
-  const goal = target - (end === "board" ? flip : 0), full = 4 * flip; if (goal < cur + jar) return null;
-  let best = null; const consider = (steps, cost) => { if (!best || cost < best[0]) best = [cost, steps] };
-  if (goal - cur < 1500) { const r = fill(used(cur, goal - cur + 100), cur, cur, goal, jar); if (r && r[1].length && (inJar || r[1][0][0] === "jar")) consider(r[1], r[0]) }
+/* 回傳 [步驟, 最後一次買幾顆] */
+function planRoute(used, cur, target, end, flip, jar, inJar, ends) {
+  const goal = target - (end === "board" ? flip : 0), full = 4 * flip, goals = ends && end === "jar" ? ends : new Map([[goal, [0, 1]]]);
+  if (inJar && goals.has(cur)) return [[], goals.get(cur)[1]];
+  if (goal < cur + jar) return null;
+  let best = null; const consider = (steps, cost, at) => { if (!best || cost < best[0]) best = [cost, steps, goals.get(at)[1]] };
+  if (goal - cur < 1500) { const r = fill(used(cur, goal - cur + 100), cur, cur, goals, jar); if (r && r[1].length && (inJar || r[1][0][0] === "jar")) consider(r[1], r[0], r[2]) }
   const room = goal - cur - flip;
   for (let spare = 1; spare < 5; spare++) {
     const loops = Math.floor(room / full) - spare + 1; if (loops < 1) break;
-    if (loops <= tail + 5) { const s = cur + flip + loops * full;
-      if (goal - s >= jar) { const r = fill(used(s, goal - s + 100), s, s, goal, jar); if (r && r[1][0][0] === "jar") consider([["board"], ["loop", loops], ...r[1]], r[0] + 3) } continue }
-    const first = loops - tail, s = cur + flip + first * full + jar; if (s + 9 + jar + flip + tail * full + jar > goal) continue;
-    const u = used(s, 40);
-    for (const n of [1, 2, 3]) { let q = s; for (let i = 0; i < n; i++) q += +u[q - s]; const m = q + jar + flip + tail * full; if (goal - m < jar) continue;
-      const r = fill(used(m, goal - m + 100), m, m, goal, jar); if (r && r[1][0][0] === "jar") consider([["board"], ["loop", first], ["jar", 1], ["buy", n, s], ["board"], ["loop", tail], ...r[1]], r[0] + 5 + n) }
+    if (loops <= SHORT) { const s = cur + flip + loops * full;
+      if (goal - s >= jar) { const r = fill(used(s, goal - s + 100), s, s, goals, jar); if (r && r[1].length && r[1][0][0] === "jar") consider([["board"], ["loop", loops], ...r[1]], r[0] + 3, r[2]) } continue }
+    for (const t of TAILS) {
+      const first = loops - t, s = cur + flip + first * full + jar; if (s + 2 + jar + flip + t * full + jar > goal) continue;
+      const u = used(s, 40);
+      for (const n of [1, 2, 3]) { let q = s; for (let i = 0; i < n; i++) q += +u[q - s]; const m = q + jar + flip + t * full; if (goal - m < jar) continue;
+        const r = fill(used(m, goal - m + 100), m, m, goals, jar);
+        if (r && r[1].length && r[1][0][0] === "jar") consider([["board"], ["loop", first], ["jar", 1], ["buy", n, s], ["board"], ["loop", t], ...r[1]], r[0] + 5 + n + (t - TAILS[0]) * 0.3, r[2]) }
+    }
   }
-  return best && [...best[1], ...(end === "board" ? [["board"]] : [])];
+  return best && [[...best[1], ...(end === "board" ? [["board"]] : [])], best[2]];
 }
 const KINDS = {"小壺普通": ["jar", "小壺的情景原石（600 暗痕，沒有「至 1.02」小字的）", 0, "小壺普通"], "小壺": ["jar", "小壺的暗淡情景原石", 0, "小壺深夜"], "收藏家": ["board", "收藏家的大型暗淡情景原石", 10, "收藏家深夜"], "舊": ["board", "舊池大型原石", 5, "收藏家舊"], "新": ["board", "新池大型原石", 5, "收藏家新"]};
 const targetOf = raw => { for (const k in KINDS) if (raw.endsWith(k)) return [+raw.slice(0, -k.length), k]; return [+raw, "新"] };
 async function routeOne(seed, used, cur, kind, t, inJar) {
-  const [end, what, sigil, source] = KINDS[kind], F = flip(), J = jar(), p = planRoute(used, cur, t, end, F, J, 15, inJar); if (!p) return null;
+  const [end, what, sigil, source] = KINDS[kind], F = flip(), J = jar(); let ends = null;
+  if (kind === "小壺普通") { const b = Math.max(t - 60, 0); ends = finals((await run(["jar", "used", seed, b, 61])).out.trim(), b, t, 1, 10) }
+  else if (kind === "小壺") { const b = Math.max(t - 40, 0); ends = finals((await run(["deep", "used", seed, b, 41])).out.trim(), b, t, 3, 3) }
+  if (ends) for (const k of [...ends.keys()]) if (k < cur) ends.delete(k);
+  const plan = planRoute(used, cur, t, end, F, J, inJar, ends); if (!plan) return null; const [p, many] = plan;
   const steps = []; let stones = 0, loops = 0, opens = 0, at = cur;
   for (const [i, s] of p.entries()) {
-    if (s[0] === "board") { at += F; steps.push({type: "board"}) }
+    if (s[0] === "board") { at += F; steps.push({type: "board", again: !i && !inJar}) }
     else if (s[0] === "loop") { loops += s[1]; at += s[1] * 4 * F; steps.push({type: "loop", n: s[1]}) }
     else if (s[0] === "jar") { opens += s[1]; at += s[1] * J; steps.push({type: "jar", n: s[1], again: i ? p[i - 1][0] === "buy" : inJar}) }
     else { if (s[2] !== at) throw new Error("路線驗算不符"); stones += s[1]; const got = await jarAt(seed, at, s[1]); steps.push({type: "buy", n: s[1], source: "小壺普通", at, expect: got.slice(0, 3).map(x => x[0])}); at += got.reduce((x, y) => x + y[1], 0) + J }
     steps.at(-1).after = at;
   }
-  if (at !== t) throw new Error("路線驗算不符");
-  const [goal, n] = kind === "小壺普通" ? (await jarAt(seed, t))[0] : kind === "新" || kind === "舊" ? [await bigAt(seed, kind === "舊", t), 4] : (await deepAt(seed, end, t))[0];
-  steps.push({type: "buy", n: 1, source, at: t, expect: [goal], final: true});
-  return {steps, goal, what, loops, jar: opens, murk: stones * 600 + ({"小壺普通": 600, "小壺": 1800}[kind] || 0), sigil, next: t + n + (end === "jar" ? J : F), in_jar: end === "jar"};
+  const got = kind === "小壺普通" ? await jarAt(seed, at, many) : kind === "新" || kind === "舊" ? [[await bigAt(seed, kind === "舊", at), 4]] : await deepAt(seed, end, at, many), [goal, n] = got.at(-1);
+  if (at + got.slice(0, -1).reduce((x, y) => x + y[1], 0) !== t) throw new Error("路線驗算不符");
+  steps.push({type: "buy", n: many, source, at, expect: got.slice(0, 3).map(x => x[0]), goal_text: goal, final: true});
+  return {steps, goal, what, loops, jar: opens, murk: stones * 600 + many * ({"小壺普通": 600, "小壺": 1800}[kind] || 0), sigil, next: t + n + (end === "jar" ? J : F), in_jar: end === "jar"};
 }
 async function routeAll(seed, pos, inJar, codes) {
   const items = [...new Set(codes)].map(targetOf).sort((a, b) => a[0] - b[0]); if (!items.length) throw new Error("請先選想拿的遺物");
