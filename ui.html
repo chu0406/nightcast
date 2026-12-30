@@ -61,9 +61,10 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 #qr svg{background:#fff;padding:10px;border-radius:8px;width:220px;height:220px}
 @media (max-width:860px){.wrap{padding:0 14px}.two,.route{grid-template-columns:1fr}.route .list{order:2}.steps button span{display:none}.steps .on span{display:inline}
  .relic{grid-template-columns:24px 1fr auto}.relic .aff,.relic img,.relic .err{grid-column:2/-1}.relic .aff{order:3}.relic img{order:2}.relic .err{order:1}.hit{grid-template-columns:22px 1fr}.hit>:nth-child(n+3){grid-column:2}
- .now{padding:18px}.now h1{font-size:24px}button.big{width:100%}.aff>input{font-size:16px}}
+ .now{padding:18px}.now h1{font-size:24px}button.big{width:100%}.aff>input{font-size:16px}.menu{width:auto;max-width:none;right:0}}
 @media (max-width:360px){.wrap{padding:0 10px}.bar{gap:2px}.steps{gap:0}.steps button{padding:7px 6px;gap:6px}.nav{padding:7px 9px}.card{padding:14px 13px}
  .relic{grid-template-columns:18px minmax(0,1fr) auto;gap:6px}.colors{gap:0}.colors button{width:27px}.tools{gap:2px}.tools button{padding:6px 7px}.src{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:861px){.aff+.aff+.aff>.menu{left:auto;right:0}}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:20px 22px;max-width:min(440px,90vw)}dialog::backdrop{background:#0008}
 </style>
 <header><div class="wrap">
@@ -129,7 +130,7 @@ function say(text,info){const m=$("#msg");m.hidden=!text;m.textContent=text||"";
 const act=fn=>async(...a)=>{say("");try{await fn(...a)}catch(e){say(e.message);$("#msg").scrollIntoView({block:"center"})}};
 const num=n=>n.toLocaleString(),source=()=>$("#src input:checked")?.value,kindOf=s=>s.includes("深夜")?"深夜":"普通",listOf=k=>k==="深夜"?D.deep:D.names;
 const PLAIN={},plain=x=>PLAIN[x]??=D.alias.reduce((s,[a,b])=>s.replace(new RegExp(a,"g"),b),[...x.normalize("NFKC").toUpperCase().replace(/ ?※.*$/,"").replace(/[\s,，。、+「」『』“”"【】()（）]/g,"")].map(c=>D.fold[c]||c).join(""));   // 搜尋時忽略標點、加號、全半形與簡繁
-const short=x=>x.replace(/ ※僅限能使用的武器類別/,"");
+const short=x=>x.replace(/ ※僅限能使用的武器類別/,"");let SAY=x=>x;   // 網頁版切到簡體時，SAY 會換成轉換函式
 function show(tab){for(const s of document.querySelectorAll("section"))s.hidden=s.id!==tab;for(const b of document.querySelectorAll("[data-tab]"))b.classList.toggle("on",b.dataset.tab===tab);
   $("#pickbar").hidden=tab!=="pick"||!PICK.size;if(tab==="pick"&&SES.seed&&!HITS)find();if(tab==="run")drawRun();scrollTo(0,0)}
 for(const b of document.querySelectorAll("[data-tab]"))b.onclick=()=>{say("");show(b.dataset.tab)};
@@ -140,14 +141,14 @@ function field(kind,value,changed,opt={}){
   const paint=()=>{box.className="aff"+(doubt?" doubt":"")+(v&&!listOf(kind()).includes(v)?" bad":"");
     const b=el("button",{type:"button",textContent:v?short(v):(opt.hint||"詞條"),className:v?"":"empty",onclick:edit});box.replaceChildren(b)};
   const set=(x,quiet)=>{const same=x===v;v=x;if(!same||!quiet)doubt=false;paint();if(!same)changed?.(v)};
-  function edit(){const i=el("input",{value:short(v),placeholder:"打幾個字就會列出來"}),menu=el("div",{className:"menu"});let at=0,rows=[],closed=false;
+  function edit(){const i=el("input",{value:SAY(short(v)),placeholder:"打幾個字就會列出來"}),menu=el("div",{className:"menu"});let at=0,rows=[],closed=false;
     const find=()=>{const w=i.value.trim().split(/\s+/).map(plain).filter(Boolean),q=w.join("");
-      const all=listOf(kind()).filter(n=>w.every(x=>plain(n).includes(x))).sort((a,b)=>(plain(b)===q)-(plain(a)===q)||plain(a).indexOf(w[0])-plain(b).indexOf(w[0])||a.length-b.length);rows=(i.value===short(v)&&v?listOf(kind()):all).slice(0,60);at=Math.max(0,rows.indexOf(v));draw()};
+      const all=listOf(kind()).filter(n=>w.every(x=>plain(n).includes(x))).sort((a,b)=>(plain(b)===q)-(plain(a)===q)||plain(a).indexOf(w[0])-plain(b).indexOf(w[0])||a.length-b.length);rows=(i.value===SAY(short(v))&&v?listOf(kind()):all).slice(0,60);at=Math.max(0,rows.indexOf(v));draw()};
     const draw=()=>{menu.replaceChildren(...(rows.length?rows.map((n,k)=>el("div",{textContent:(D.strong.includes(n)&&kind()==="深夜"?"★ ":"")+short(n),className:k===at?"on":"",onmousedown:e=>{e.preventDefault();done(n)}})):[el("div",{className:"mut",textContent:"找不到，換幾個字試試"})]));menu.children[at]?.scrollIntoView({block:"nearest"})};
     const done=x=>{if(closed)return;closed=true;set(x)};
     i.oninput=()=>{find();if(rows.length)at=0;draw()};i.onkeydown=e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){at=Math.min(rows.length-1,Math.max(0,at+(e.key==="ArrowDown"?1:-1)));draw();e.preventDefault()}
       else if(e.key==="Enter"){e.preventDefault();done(i.value.trim()?rows[at]??v:"")}else if(e.key==="Escape"){closed=true;paint()}};
-    i.onblur=()=>{if(closed)return;const t=i.value.trim();if(!t)done("");else if(t===short(v)){closed=true;set(v)}else done(listOf(kind()).find(n=>short(n)===t)??(rows.length===1?rows[0]:v))};
+    i.onblur=()=>{if(closed)return;const t=i.value.trim();if(!t)done("");else if(t===SAY(short(v))){closed=true;set(v)}else done(listOf(kind()).find(n=>SAY(short(n))===t)??(rows.length===1?rows[0]:v))};
     box.replaceChildren(i,menu);find();i.focus();i.select()}
   paint();return Object.assign(box,{get:()=>v,doubt:()=>doubt,edit})}
 function colorPick(value,changed,many){let v=many?[...value]:value;const box=el("div",{className:"colors"});

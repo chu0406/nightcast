@@ -63,11 +63,12 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 #qr svg{background:#fff;padding:10px;border-radius:8px;width:220px;height:220px}
 @media (max-width:860px){.wrap{padding:0 14px}.two,.route{grid-template-columns:1fr}.route .list{order:2}.steps button span{display:none}.steps .on span{display:inline}
  .relic{grid-template-columns:24px 1fr auto}.relic .aff,.relic img,.relic .err{grid-column:2/-1}.relic .aff{order:3}.relic img{order:2}.relic .err{order:1}.hit{grid-template-columns:22px 1fr}.hit>:nth-child(n+3){grid-column:2}
- .now{padding:18px}.now h1{font-size:24px}button.big{width:100%}.aff>input{font-size:16px}}
+ .now{padding:18px}.now h1{font-size:24px}button.big{width:100%}.aff>input{font-size:16px}.menu{width:auto;max-width:none;right:0}}
 @media (max-width:360px){.wrap{padding:0 10px}.bar{gap:2px}.steps{gap:0}.steps button{padding:7px 6px;gap:6px}.nav{padding:7px 9px}.card{padding:14px 13px}
  .relic{grid-template-columns:18px minmax(0,1fr) auto;gap:6px}.colors{gap:0}.colors button{width:27px}.tools{gap:2px}.tools button{padding:6px 7px}.src{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:861px){.aff+.aff+.aff>.menu{left:auto;right:0}}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:20px 22px;max-width:min(440px,90vw)}dialog::backdrop{background:#0008}
-:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--bg:#131419;--card:#1d1f26;--soft:#252831;--fg:#e9e9ec;--mut:#9ca0ab;--line:#353844;--acc:#7b93ff;--on:#10121a;--warn:#f3a45c;--bad:#ff7b72;--ok:#5fd39a;
+@media (max-width:480px){.bar{gap:3px}.steps{gap:0}.steps button{padding:7px;gap:6px}.nav{padding:7px 9px}}@media (max-width:360px){.steps button{padding:7px 4px}.nav{padding:7px 6px}}:lang(zh-Hans) body{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--bg:#131419;--card:#1d1f26;--soft:#252831;--fg:#e9e9ec;--mut:#9ca0ab;--line:#353844;--acc:#7b93ff;--on:#10121a;--warn:#f3a45c;--bad:#ff7b72;--ok:#5fd39a;
  --r:#ff6369;--b:#5eb1ff;--y:#f0b429;--g:#4cc38a}
 a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;height:150px;display:block;margin:6px 0 8px}
 .steps span{white-space:nowrap}
@@ -75,7 +76,7 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
 <header><div class="wrap">
  <div class="bar"><div class="steps">
   <button data-tab="seed"><b>1</b><span>找種子</span></button><button data-tab="pick"><b>2</b><span>選遺物</span></button><button data-tab="run"><b>3</b><span>跑路線</span></button></div>
-  <button class="nav" data-tab="hist">紀錄</button><button class="nav" data-tab="set">設定</button></div>
+  <button class="nav" data-tab="hist">紀錄</button><button class="nav" data-tab="set">設定</button><button class="nav" id="lang"></button></div>
  <div id="ctx"></div></div></header>
 <div class="wrap"><div id="msg" hidden></div>
 <main>
@@ -120,7 +121,7 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
 </main></div>
-<script src="engine.js?v=06da6844"></script>
+<script src="engine.js?v=161cb90f"></script>
 <script src="api.js?v=8cb588ff"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
@@ -138,7 +139,7 @@ function say(text,info){const m=$("#msg");m.hidden=!text;m.textContent=text||"";
 const act=fn=>async(...a)=>{say("");try{await fn(...a)}catch(e){say(e.message);$("#msg").scrollIntoView({block:"center"})}};
 const num=n=>n.toLocaleString(),source=()=>$("#src input:checked")?.value,kindOf=s=>s.includes("深夜")?"深夜":"普通",listOf=k=>k==="深夜"?D.deep:D.names;
 const PLAIN={},plain=x=>PLAIN[x]??=D.alias.reduce((s,[a,b])=>s.replace(new RegExp(a,"g"),b),[...x.normalize("NFKC").toUpperCase().replace(/ ?※.*$/,"").replace(/[\s,，。、+「」『』“”"【】()（）]/g,"")].map(c=>D.fold[c]||c).join(""));   // 搜尋時忽略標點、加號、全半形與簡繁
-const short=x=>x.replace(/ ※僅限能使用的武器類別/,"");
+const short=x=>x.replace(/ ※僅限能使用的武器類別/,"");let SAY=x=>x;   // 網頁版切到簡體時，SAY 會換成轉換函式
 function show(tab){for(const s of document.querySelectorAll("section"))s.hidden=s.id!==tab;for(const b of document.querySelectorAll("[data-tab]"))b.classList.toggle("on",b.dataset.tab===tab);
   $("#pickbar").hidden=tab!=="pick"||!PICK.size;if(tab==="pick"&&SES.seed&&!HITS)find();if(tab==="run")drawRun();scrollTo(0,0)}
 for(const b of document.querySelectorAll("[data-tab]"))b.onclick=()=>{say("");show(b.dataset.tab)};
@@ -149,14 +150,14 @@ function field(kind,value,changed,opt={}){
   const paint=()=>{box.className="aff"+(doubt?" doubt":"")+(v&&!listOf(kind()).includes(v)?" bad":"");
     const b=el("button",{type:"button",textContent:v?short(v):(opt.hint||"詞條"),className:v?"":"empty",onclick:edit});box.replaceChildren(b)};
   const set=(x,quiet)=>{const same=x===v;v=x;if(!same||!quiet)doubt=false;paint();if(!same)changed?.(v)};
-  function edit(){const i=el("input",{value:short(v),placeholder:"打幾個字就會列出來"}),menu=el("div",{className:"menu"});let at=0,rows=[],closed=false;
+  function edit(){const i=el("input",{value:SAY(short(v)),placeholder:"打幾個字就會列出來"}),menu=el("div",{className:"menu"});let at=0,rows=[],closed=false;
     const find=()=>{const w=i.value.trim().split(/\s+/).map(plain).filter(Boolean),q=w.join("");
-      const all=listOf(kind()).filter(n=>w.every(x=>plain(n).includes(x))).sort((a,b)=>(plain(b)===q)-(plain(a)===q)||plain(a).indexOf(w[0])-plain(b).indexOf(w[0])||a.length-b.length);rows=(i.value===short(v)&&v?listOf(kind()):all).slice(0,60);at=Math.max(0,rows.indexOf(v));draw()};
+      const all=listOf(kind()).filter(n=>w.every(x=>plain(n).includes(x))).sort((a,b)=>(plain(b)===q)-(plain(a)===q)||plain(a).indexOf(w[0])-plain(b).indexOf(w[0])||a.length-b.length);rows=(i.value===SAY(short(v))&&v?listOf(kind()):all).slice(0,60);at=Math.max(0,rows.indexOf(v));draw()};
     const draw=()=>{menu.replaceChildren(...(rows.length?rows.map((n,k)=>el("div",{textContent:(D.strong.includes(n)&&kind()==="深夜"?"★ ":"")+short(n),className:k===at?"on":"",onmousedown:e=>{e.preventDefault();done(n)}})):[el("div",{className:"mut",textContent:"找不到，換幾個字試試"})]));menu.children[at]?.scrollIntoView({block:"nearest"})};
     const done=x=>{if(closed)return;closed=true;set(x)};
     i.oninput=()=>{find();if(rows.length)at=0;draw()};i.onkeydown=e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){at=Math.min(rows.length-1,Math.max(0,at+(e.key==="ArrowDown"?1:-1)));draw();e.preventDefault()}
       else if(e.key==="Enter"){e.preventDefault();done(i.value.trim()?rows[at]??v:"")}else if(e.key==="Escape"){closed=true;paint()}};
-    i.onblur=()=>{if(closed)return;const t=i.value.trim();if(!t)done("");else if(t===short(v)){closed=true;set(v)}else done(listOf(kind()).find(n=>short(n)===t)??(rows.length===1?rows[0]:v))};
+    i.onblur=()=>{if(closed)return;const t=i.value.trim();if(!t)done("");else if(t===SAY(short(v))){closed=true;set(v)}else done(listOf(kind()).find(n=>SAY(short(n))===t)??(rows.length===1?rows[0]:v))};
     box.replaceChildren(i,menu);find();i.focus();i.select()}
   paint();return Object.assign(box,{get:()=>v,doubt:()=>doubt,edit})}
 function colorPick(value,changed,many){let v=many?[...value]:value;const box=el("div",{className:"colors"});
@@ -337,6 +338,18 @@ async function showPhone(info){const b=$("#phonebox");if(!info.on){b.replaceChil
 $("#phone").onclick=act(async()=>showPhone(await api("phone/start")));
 if(onPhone){$("#phonecard").hidden=$("#quitcard").hidden=true}else document.head.append(el("script",{src:"/qrcode.js"}));
 
+/* ---------- 簡體介面：畫面一律先產生繁體，顯示時才換，所以存的資料和計算都不受影響 ---------- */
+{
+const cn=t=>[...ENGINE.words.reduce((s,[a,b])=>s.replaceAll(a,b),t)].map(c=>ENGINE.cn[c]||c).join(""),seen=new WeakMap(),ATTR=["title","placeholder","aria-label"];
+let on=WEB.get("cn",/^zh-(cn|sg|hans)/i.test(navigator.language));
+/* 記住每一段的繁體原文，切回來時還原；程式改過內容就重新記 */
+const put=(node,key,now,write)=>{const m=seen.get(node)||{};seen.set(node,m);if(!m[key]||m[key].out!==now)m[key]={src:now};const o=m[key].out=on?cn(m[key].src):m[key].src;if(o!==now)write(o)};
+const walk=n=>{if(n.nodeType===3)return put(n,"text",n.data,x=>{n.data=x});if(n.nodeType!==1||/^(SCRIPT|STYLE)$/.test(n.tagName)||n.id==="lang")return;
+  for(const a of ATTR)if(n.hasAttribute(a))put(n,a,n.getAttribute(a),x=>n.setAttribute(a,x));for(const c of n.childNodes)walk(c)};
+const paint=()=>{SAY=on?cn:x=>x;document.documentElement.lang=on?"zh-Hans":"zh-Hant";const b=$("#lang");b.textContent=on?"繁":"简";b.title=b.ariaLabel=on?"切換成繁體":"切换成简体";walk(document.body)};
+new MutationObserver(l=>{for(const m of l)if(m.type==="childList")m.addedNodes.forEach(walk);else walk(m.target)}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTR});
+$("#lang").onclick=()=>{on=!on;WEB.put("cn",on);paint()};paint();
+}
 /* ---------- 網頁版多出來的：貼上文字、範例、運算方式 ---------- */
 {
 const put=list=>act(async()=>{R.fill(list,5);await saveDraft(true)})();

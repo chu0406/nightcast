@@ -1,3 +1,15 @@
+/* ---------- 簡體介面：畫面一律先產生繁體，顯示時才換，所以存的資料和計算都不受影響 ---------- */
+{
+const cn=t=>[...ENGINE.words.reduce((s,[a,b])=>s.replaceAll(a,b),t)].map(c=>ENGINE.cn[c]||c).join(""),seen=new WeakMap(),ATTR=["title","placeholder","aria-label"];
+let on=WEB.get("cn",/^zh-(cn|sg|hans)/i.test(navigator.language));
+/* 記住每一段的繁體原文，切回來時還原；程式改過內容就重新記 */
+const put=(node,key,now,write)=>{const m=seen.get(node)||{};seen.set(node,m);if(!m[key]||m[key].out!==now)m[key]={src:now};const o=m[key].out=on?cn(m[key].src):m[key].src;if(o!==now)write(o)};
+const walk=n=>{if(n.nodeType===3)return put(n,"text",n.data,x=>{n.data=x});if(n.nodeType!==1||/^(SCRIPT|STYLE)$/.test(n.tagName)||n.id==="lang")return;
+  for(const a of ATTR)if(n.hasAttribute(a))put(n,a,n.getAttribute(a),x=>n.setAttribute(a,x));for(const c of n.childNodes)walk(c)};
+const paint=()=>{SAY=on?cn:x=>x;document.documentElement.lang=on?"zh-Hans":"zh-Hant";const b=$("#lang");b.textContent=on?"繁":"简";b.title=b.ariaLabel=on?"切換成繁體":"切换成简体";walk(document.body)};
+new MutationObserver(l=>{for(const m of l)if(m.type==="childList")m.addedNodes.forEach(walk);else walk(m.target)}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTR});
+$("#lang").onclick=()=>{on=!on;WEB.put("cn",on);paint()};paint();
+}
 /* ---------- 網頁版多出來的：貼上文字、範例、運算方式 ---------- */
 {
 const put=list=>act(async()=>{R.fill(list,5);await saveDraft(true)})();

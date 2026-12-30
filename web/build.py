@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""產生網頁版，寫到 docs/（GitHub Pages 直接用這個資料夾）。需要：pip install ziglang
+"""產生網頁版，寫到 docs/（GitHub Pages 直接用這個資料夾）。需要：pip install ziglang opencc-python-reimplemented
 畫面直接取自 ui.html，只把 api() 換成 web/api.js（在瀏覽器裡計算），所以改了 ui.html 或 core/ 之後重跑一次就好。"""
 import base64, hashlib, json, re, subprocess, sys
 from pathlib import Path
@@ -28,9 +28,16 @@ for name in ("solve", "find", "jar", "deep", "scan_deep"):
     objs.append(OUT / (name + ".o"))
 cc("-O2", WEB / "tools.c", *objs, "-lwasi-emulated-signal", "-Wl,--strip-all", "-o", OUT / "tools.wasm")
 w = cli.word_lists()
+# 簡體介面：字形對照表只收畫面和詞條會用到的字，用詞不同的另外列
+from opencc import OpenCC
+WORDS = [("ＨＰ", "血量"), ("ＦＰ", "专注值"), ("絕活", "绝招"), ("透過", "通过"), ("對著", "对着"), ("設定", "设置"), ("範例", "示例"), ("程式", "程序"), ("貼上", "粘贴"),
+         ("儲存", "保存"), ("顯示卡", "显卡"), ("重新整理", "刷新"), ("資料", "数据"), ("連線", "连接"), ("紀錄", "记录"), ("螢幕", "屏幕"), ("原始碼", "源代码"), ("「", "“"), ("」", "”")]
+t2s = OpenCC("t2s").convert
+used = {c for f in (ROOT / "ui.html", WEB / "api.js", WEB / "extra.js", WEB / "extra.html", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
+CN = {c: t2s(c) for c in sorted(used) if t2s(c) != c}
 b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
 data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"],
-        "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "alias": ocr.ALIAS, "wasm": b64("scan.wasm"), "tools": b64("tools.wasm")}
+        "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "alias": ocr.ALIAS, "cn": CN, "words": WORDS, "wasm": b64("scan.wasm"), "tools": b64("tools.wasm")}
 (DOCS / "engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/，GPL-3.0-only */\nconst ENGINE = " + json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
 
 # 畫面
@@ -51,7 +58,8 @@ swap('<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="
 swap('<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="data:,">', "")
 swap("@media (prefers-color-scheme:dark){:root{--bg", "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg")
 swap("@media (prefers-color-scheme:dark){.tag.deep{border-color:#b79bf5;color:#b79bf5}}", ".tag.deep{border-color:light-dark(#8a63d2,#b79bf5);color:light-dark(#8a63d2,#b79bf5)}")
-swap("</style>\n<header>", ":root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;" + dark.strip() + "}\n"
+swap('data-tab="set">設定</button></div>', 'data-tab="set">設定</button><button class="nav" id="lang"></button></div>')
+swap("</style>\n<header>", "@media (max-width:480px){.bar{gap:3px}.steps{gap:0}.steps button{padding:7px;gap:6px}.nav{padding:7px 9px}}@media (max-width:360px){.steps button{padding:7px 4px}.nav{padding:7px 6px}}:lang(zh-Hans) body{font-family:system-ui,\"PingFang SC\",\"Microsoft YaHei\",sans-serif}:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;" + dark.strip() + "}\n"
      "a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;height:150px;display:block;margin:6px 0 8px}\n"
      ".steps span{white-space:nowrap}\n</style></head><body>\n<header>")
 swap('  <div class="row" id="photorow"', (WEB / "extra.html").read_text("utf-8") + '  <div class="row" id="photorow"')
