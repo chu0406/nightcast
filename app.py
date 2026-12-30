@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Nightcast 夜占，黑夜君臨遺物預測工具：本機網頁介面。平常只開在 127.0.0.1；開啟「連接手機」後，同一個 Wi-Fi 的手機
+"""Nightcast，黑夜君臨遺物預測工具：本機網頁介面。平常只開在 127.0.0.1；開啟「連接手機」後，同一個 Wi-Fi 的手機
 可用含密鑰的網址連入。不連外網。"""
 import base64, json, os, platform, re, secrets, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

@@ -1,4 +1,4 @@
-# Nightcast 夜占
+# Nightcast
 
 **《黑夜君臨》（Elden Ring Nightreign）遺物預測工具**
 
