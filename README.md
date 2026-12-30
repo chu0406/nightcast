@@ -3,7 +3,7 @@
 抽 5 顆遺物，就能算出接下來要翻幾頁、買幾顆，才能買到想要的遺物。只在自己的電腦上執行，不碰遊戲或存檔。
 
 ## 請 AI 幫你算（不用安裝）
-**下載 [ZIP](https://github.com/chu0406/nightreign-relic/archive/refs/heads/main.zip) 上傳給 AI，再貼上填好的 [提問範本](提問範本.md)。** 需要能在雲端執行程式的 AI，免費版 Claude 網頁（Sonnet 5.6）實測可用。給 AI 看的規則在 [AGENTS.md](AGENTS.md)。
+**下載 [ZIP](https://github.com/chu0406/nightreign-relic/archive/refs/heads/main.zip) 上傳給 AI，再貼上填好的 [提問範本](提問範本.md)。** 需要能在雲端執行程式的 AI，**目前僅在免費版 Claude 網頁（Sonnet 5.6）通過測試**，其他 AI 不保證能用。給 AI 看的規則在 [AGENTS.md](AGENTS.md)。
 
 - 直接打字比傳照片省額度，例如：`綠，提升魔力屬性攻擊力＋１`。
 - 額度用完就等重置，但**遊戲不要關**，關了種子就換了。
