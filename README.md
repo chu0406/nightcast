@@ -62,7 +62,7 @@ Linux 可以用 `python3 cli.py -h`，需要 C 編譯器。Windows 目前不支�
 
 ## 問題回報
 請到 [Issues](https://github.com/chu0406/nightreign-relic/issues) 留言，並附上：
-- 平台（PS5、Xbox、PC）和使用的版本
+- 平台（PS5、PS4、PC）和使用的版本
 - 抽到的遺物：照順序寫顏色和詞條
 - 卡在哪一步、程式顯示什麼
 - 商店商品有沒有全部解鎖
