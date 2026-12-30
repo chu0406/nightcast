@@ -118,6 +118,8 @@ function plan(odd, useGPU, few) {
 /* ---------- 存在這個瀏覽器裡的資料 ---------- */
 const memory = {};
 const get = (k, d) => { try { const v = localStorage.getItem("nightcast-" + k); return v === null ? memory[k] ?? d : JSON.parse(v) } catch { return memory[k] ?? d } };
+/* 遊戲改過名稱的詞條，舊存檔換成新的 */
+try { for (const k of Object.keys(localStorage)) if (k.startsWith("nightcast-")) { const v = localStorage.getItem(k); let n = v; for (const [a, b] of Object.entries(ENGINE.renamed)) n = n.replaceAll(a, b); if (n !== v) localStorage.setItem(k, n) } } catch {}
 const put = (k, v) => { memory[k] = v; try { localStorage.setItem("nightcast-" + k, JSON.stringify(v)) } catch {} };
 const flip = () => get("shop", {}).flip || 141, jar = () => get("shop", {}).jar || 69;
 const lastStart = () => { const h = get("history", []).filter(x => !x.odd).at(-1); return h ? h.first + (h.source.startsWith("小壺") ? flip() - jar() : 0) : null };

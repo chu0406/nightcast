@@ -115,7 +115,10 @@ def load_batch(name):
 
 def read_json(path, default):
     try:
-        return json.loads(path.read_text("utf-8"))
+        text = path.read_text("utf-8")
+        for old, new in ocr.RENAMED.items():
+            text = text.replace(old, new)
+        return json.loads(text)
     except (OSError, ValueError):
         return default
 
