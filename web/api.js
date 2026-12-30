@@ -293,7 +293,10 @@ async function locate(q) {
   else if (deep) found = (await L(["scan_deep", "-", "locate", seed, start, stop], text.replace(/^(.) \| /gm, "$1 | - | "))).map(l => l.split(" ")).filter(x => (x[1] === "jar") === inJar).map(x => +x[2]);
   else found = (await L(["solve", "--locate", seed, start, stop - start], "池: 新\n" + text)).map(l => l.split("|")).filter(x => (x[1] === "1") === (source === "收藏家舊")).map(x => +x[2]);
   const n = Math.max(q.bought || 0, relics.length), out = [];
-  for (const p of found.slice(0, 200)) {
+  // 長路線加上詞條少時會有上千個符合的位置，先排好最可能的再往下算
+  const off = p => Math.abs(expect - p), odd = p => +(off(p) % F !== 0);
+  if (expect != null) found.sort((a, b) => odd(a) - odd(b) || off(a) - off(b));
+  for (const p of found.slice(0, 8)) {
     const used = deep || inJar ? (await (deep ? deepAt(seed, inJar ? "jar" : "board", p, n) : jarAt(seed, p, n))).reduce((x, y) => x + y[1], 0) : 4 * n, r = {pos: p, next: p + used + (inJar ? J : F), in_jar: inJar};
     if (expect != null) { r.off = expect - p; r.pages = r.off % F === 0 ? r.off / F : null } out.push(r) }
   if (expect != null) out.sort((a, b) => (a.pages === null) - (b.pages === null) || Math.abs(a.off) - Math.abs(b.off));

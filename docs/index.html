@@ -123,8 +123,8 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
 </main></div>
-<script src="engine.js?v=e016048b"></script>
-<script src="api.js?v=5b87729c"></script>
+<script src="engine.js?v=7a640681"></script>
+<script src="api.js?v=c39a229f"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
@@ -318,6 +318,8 @@ function hitRow(r){const want=new Set(r.goals.flatMap(g=>HITS.live[g]?.slots.fla
 function drawPick(){$("#pickbar").hidden=$("#pick").hidden||!PICK.size;$("#picked").textContent=`已選 ${PICK.size} 顆`;$("#plan").textContent=PICK.size>1?"排路線（由近到遠一次拿）":"排路線"}
 $("#unpick").onclick=()=>{PICK.clear();drawHits()};
 $("#plan").onclick=act(async()=>{if(SES.route&&SES.at>0&&SES.at<SES.route.steps.length&&!await ask("目前的路線還沒跑完，要換成新的嗎？"))return;await plan([...PICK])});
+/* 找回位置的候選：差整數頁的優先，其中「剛好少整數輪」最像按鍵精靈漏按 */
+const likely=f=>{const p=f.filter(x=>x.pages!=null&&Math.abs(x.pages)<=400),miss=x=>+!(x.pages>=0&&x.pages%4===0);return p.length?p.sort((a,b)=>miss(a)-miss(b)||Math.abs(a.pages)-Math.abs(b.pages)).slice(0,3):f.slice(0,4)};
 async function plan(codes){const r=await api("route",{seed:SES.seed,pos:SES.pos,in_jar:!!SES.in_jar,codes});r.in_jar=!!SES.in_jar;await setSes({...SES,route:r,at:0},true);PICK.clear();FIX=false;drawHits();show("run")}
 
 /* ---------- 3 跑路線：一次只看一步 ---------- */
@@ -350,8 +352,9 @@ function fixBox(s){const wrap=el("div"),F=rows(wrap,()=>s.source),out=el("div"),
   return el("div",{className:"fix"},el("h2",{textContent:"輸入實際抽到的，找回位置"}),el("p",{className:"mut small",textContent:s.n>1?`照順序輸入前 ${n} 顆就好，先不要再買別的。`:"先不要再買別的。"}),
     D.ocr?el("div",{className:"row"},el("label",{className:"photo",style:"font-size:15px;padding:8px 14px"},"選照片",el("input",{type:"file",accept:"image/*",multiple:true,onchange:act(async e=>{const f=[...e.target.files];e.target.value="";await inLine(()=>readPhotos(f,()=>s.source,async r=>F.fill([...F.read(),r],n),stat))})})),stat):null,
     wrap,el("div",{className:"row",style:"margin-top:10px"},el("button",{className:"go",textContent:"找回位置",onclick:act(async()=>{const {relics}=F.check(),r=SES.route;out.textContent="尋找中…";
-      try{const a=await api("locate",{source:s.source,seed:SES.seed,start:r.from,stop:s.at+30000,relics,bought:s.n,expect:s.at});
-        out.replaceChildren(...(a.found.length?a.found.slice(0,a.found[0].pages!=null?1:4).map(x=>{const k=x.off,why=k===0?"位置其實是對的，請再核對一次顏色和詞條":x.pages!=null?`比預期${k>0?"少":"多"}翻了 ${Math.abs(x.pages)} 頁（約 ${+(Math.abs(x.pages)/4).toFixed(2)} 輪）`:`和預期差 ${num(Math.abs(k))} 格`;
+      try{const a=await api("locate",{source:s.source,seed:SES.seed,start:Math.max(0,r.from-60000),stop:s.at+30000,relics,bought:s.n,expect:s.at});
+        const list=likely(a.found);
+        out.replaceChildren(...(list.length>1?[el("p",{className:"warn",textContent:`有 ${list.length} 個可能，最像的排在前面。按鍵精靈漏按通常是剛好少整數輪。先從第一個重新排，下次核對又不一樣的話，再輸入一次就好。`})]:[]),...(list.length?list.map(x=>{const k=x.off,why=k===0?"位置其實是對的，請再核對一次顏色和詞條":x.pages!=null?`比預期${k>0?"少":"多"}翻了 ${Math.abs(x.pages)} 頁（約 ${+(Math.abs(x.pages)/4).toFixed(2)} 輪）`:`和預期差 ${num(Math.abs(k))} 格`;
           return el("div",{className:"exp"},el("p",{style:"margin:0 0 8px",textContent:"找到了："+why+"。"}),el("button",{className:"go",textContent:"結果已關掉，從這裡重新排路線",onclick:act(async()=>{const left=r.goals.filter(g=>g.pos>=x.next).map(g=>g.code);await setSes({...SES,pos:x.next,in_jar:x.in_jar},true);
             if(!left.length){delete SES.route;await setSes({...SES});show("pick");throw new Error("目標已經過了，請重新選一顆")}await plan(left)})}))}):[el("p",{className:"warn",textContent:"找不到。請核對顏色、詞條和順序；如果只輸入 1 顆，再多輸入 1 顆。"})]))}
       catch(e){out.textContent="";throw e}})})),out)}
