@@ -1,8 +1,8 @@
 /* ---------- 網頁版多出來的：貼上文字、範例、運算方式 ---------- */
 {
-const fold=t=>[...plain(t).toUpperCase().replace(/专注值|專注值/g,"FP")].map(c=>ENGINE.fold[c]||c).join(""),put=list=>act(async()=>{R.fill(list,5);await saveDraft(true)})();
+const put=list=>act(async()=>{R.fill(list,5);await saveDraft(true)})();
 /* 完整名稱優先；只寫一部分時，剛好符合一條才算數 */
-const full=t=>{const L=listOf(kindOf(source())),q=fold(t),plus=/[+＋]\s*\d\s*$/.test(t),a=L.find(n=>fold(n)===q&&/＋[１２３４]$/.test(n)===plus);if(a)return a;const m=L.filter(n=>fold(n).includes(q));return q&&m.length===1?m[0]:null};
+const full=t=>{const L=listOf(kindOf(source())),q=plain(t),plus=/[+＋]\s*\d\s*$/.test(t),a=L.find(n=>plain(n)===q&&/＋[１２３４]$/.test(n)===plus);if(a)return a;const m=L.filter(n=>plain(n).includes(q));return q&&m.length===1?m[0]:null};
 $("#pasteopen").onclick=e=>{const o=$("#pastebox").hidden;$("#pastebox").hidden=!o;e.target.setAttribute("aria-expanded",o);if(o)$("#ptext").focus()};
 $("#demo").onclick=()=>{drawSrc("小壺普通");put(WEB.demo);$("#pmsg").textContent="範例的答案是 0xC687D78E、位置 4,943"};
 $("#pgo").onclick=()=>{const out=[],no=[];

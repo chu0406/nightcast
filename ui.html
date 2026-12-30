@@ -113,7 +113,7 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
-let D={names:[],deep:[],strong:[],curses:[]},WISH={bad:[],goals:[]},SES={},HITS=null,PICK=new Set(),FILTER={kind:"",free:false,goal:null},OPEN=-1,DRAFT=0,SCANNED=false,LASTFOUND=null,busy=false,FIX=false;
+let D={fold:{},alias:[],names:[],deep:[],strong:[],curses:[]},WISH={bad:[],goals:[]},SES={},HITS=null,PICK=new Set(),FILTER={kind:"",free:false,goal:null},OPEN=-1,DRAFT=0,SCANNED=false,LASTFOUND=null,busy=false,FIX=false;
 let ME=(()=>{try{return localStorage.user||"我"}catch{return "我"}})();
 const setUser=u=>{try{localStorage.user=u}catch{}location.reload()};
 const onPhone=!["127.0.0.1","localhost"].includes(location.hostname);
@@ -128,7 +128,7 @@ const ask=text=>new Promise(ok=>{const d=el("dialog"),end=v=>{d.close();d.remove
 function say(text,info){const m=$("#msg");m.hidden=!text;m.textContent=text||"";m.className=info?"info":""}
 const act=fn=>async(...a)=>{say("");try{await fn(...a)}catch(e){say(e.message);$("#msg").scrollIntoView({block:"center"})}};
 const num=n=>n.toLocaleString(),source=()=>$("#src input:checked")?.value,kindOf=s=>s.includes("深夜")?"深夜":"普通",listOf=k=>k==="深夜"?D.deep:D.names;
-const plain=x=>x.normalize("NFKC").toLowerCase().replace(/ ?※.*$/,"").replace(/[絕绝]招/g,"絕活").replace(/[\s,，。、+「」【】()（）]/g,"");   // 搜尋時忽略標點、加號與全半形
+const PLAIN={},plain=x=>PLAIN[x]??=D.alias.reduce((s,[a,b])=>s.replace(new RegExp(a,"g"),b),[...x.normalize("NFKC").toUpperCase().replace(/ ?※.*$/,"").replace(/[\s,，。、+「」『』“”"【】()（）]/g,"")].map(c=>D.fold[c]||c).join(""));   // 搜尋時忽略標點、加號、全半形與簡繁
 const short=x=>x.replace(/ ※僅限能使用的武器類別/,"");
 function show(tab){for(const s of document.querySelectorAll("section"))s.hidden=s.id!==tab;for(const b of document.querySelectorAll("[data-tab]"))b.classList.toggle("on",b.dataset.tab===tab);
   $("#pickbar").hidden=tab!=="pick"||!PICK.size;if(tab==="pick"&&SES.seed&&!HITS)find();if(tab==="run")drawRun();scrollTo(0,0)}

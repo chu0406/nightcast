@@ -583,7 +583,7 @@ def api(path, q):
     pick_user(q.get("user"))
     draft = DRAFTS.setdefault(CTX.user, {"id": 0, "source": None, "relics": []})
     if path == "init":
-        return {"names": NAMES, "deep": KNOWN["深夜"], "strong": DEEP["強"], "curses": DEEP["負"], "wish": load_wish(), "history": history(),
+        return {"names": NAMES, "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "alias": ocr.ALIAS, "deep": KNOWN["深夜"], "strong": DEEP["強"], "curses": DEEP["負"], "wish": load_wish(), "history": history(),
                 "users": users(), "flip": flip_cost(), "jar": jar_cost(), "ocr": MAC, "draft": draft, "session": read_json(SESSION, None),
                 "start": last_start()}
     if path == "state":

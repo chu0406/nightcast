@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """產生網頁版，寫到 docs/（GitHub Pages 直接用這個資料夾）。需要：pip install ziglang
 畫面直接取自 ui.html，只把 api() 換成 web/api.js（在瀏覽器裡計算），所以改了 ui.html 或 core/ 之後重跑一次就好。"""
-import base64, json, re, subprocess, sys
+import base64, hashlib, json, re, subprocess, sys
 from pathlib import Path
 WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent
@@ -30,7 +30,7 @@ cc("-O2", WEB / "tools.c", *objs, "-lwasi-emulated-signal", "-Wl,--strip-all", "
 w = cli.word_lists()
 b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
 data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"],
-        "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "wasm": b64("scan.wasm"), "tools": b64("tools.wasm")}
+        "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "alias": ocr.ALIAS, "wasm": b64("scan.wasm"), "tools": b64("tools.wasm")}
 (DOCS / "engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/，GPL-3.0-only */\nconst ENGINE = " + json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
 
 # 畫面
@@ -66,7 +66,8 @@ swap("找到種子了${", "找到種子了：${s.seed}${")
 i = page.rindex("(async()=>{for(const s of document")
 page = page[:i] + (WEB / "extra.js").read_text("utf-8") + page[i:]
 i = page.index("<script>\nconst $=")
-page = page[:i] + '<script src="engine.js"></script>\n<script src="api.js"></script>\n' + page[i:].rstrip() + "\n</body></html>\n"
+ver = lambda b: hashlib.sha256(b).hexdigest()[:8]   # 網址帶版本，瀏覽器才不會混用舊檔
+page = page[:i] + '<script src="engine.js?v=%s"></script>\n<script src="api.js?v=%s"></script>\n' % (ver((DOCS / "engine.js").read_bytes()), ver((WEB / "api.js").read_bytes())) + page[i:].rstrip() + "\n</body></html>\n"
 (DOCS / "index.html").write_text(page, "utf-8")
 (DOCS / "api.js").write_text((WEB / "api.js").read_text("utf-8"), "utf-8")
 for n in ("index.html", "engine.js", "api.js"):

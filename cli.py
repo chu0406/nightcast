@@ -82,7 +82,7 @@ PLAIN = {}
 def plain(s):
     """簡繁、全半形、標點和加號都統一，方便比對。"""
     if s not in PLAIN:
-        PLAIN[s] = ocr.norm(s.replace("绝招", "絕活").replace("絕招", "絕活")).replace("+", "").replace("/", "")
+        PLAIN[s] = ocr.norm(s).replace("+", "").replace("/", "")
     return PLAIN[s]
 
 
