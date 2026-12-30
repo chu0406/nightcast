@@ -4,7 +4,7 @@
 const WEB = (() => {
 const COLORS = ["紅", "藍", "黃", "綠"], SOURCES = ["小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜"], SPACE = 2 ** 32, STEP = 4096;
 const num = n => Math.round(n).toLocaleString("zh-TW"), hex = x => "0x" + (x >>> 0).toString(16).toUpperCase().padStart(8, "0");
-let slowGPU = false;
+let slowGPU = false, gpuNote = "還沒試過，按「開始找種子」時會測";
 
 /* ---------- 引擎：同一份 WebAssembly，主畫面用來核對，Worker 用來掃描 ---------- */
 const LOAD = `async function load(bytes){let out="";const dec=new TextDecoder("utf-8");let X;
@@ -96,7 +96,7 @@ const DEMO = [[2, "【學者】減緩技藝進行率的下降幅度"], [0, "強�
 let gpuOK = null;
 async function gpuCheck() {
   if (gpuOK !== null) return gpuOK;
-  try { const g = await gpu(await prep(0, relicText("小壺普通", DEMO))); if (!g) return gpuOK = false; const h = await g.run(0xC687D780, 64, 0, 5000); g.close(); gpuOK = h.some(x => x[0] === 0xC687D78E && x[1] === 4861) } catch (e) { console.warn(e); gpuOK = false }
+  try { const g = await gpu(await prep(0, relicText("小壺普通", DEMO))); if (!g) { gpuNote = navigator.gpu ? "瀏覽器找不到可用的顯示卡" : "這個瀏覽器不支援（WebGPU）"; return gpuOK = false } const h = await g.run(0xC687D780, 64, 0, 5000); g.close(); gpuOK = h.some(x => x[0] === 0xC687D78E && x[1] === 4861); gpuNote = gpuOK ? "可以用" : "算出來的答案不對，已停用" } catch (e) { console.warn(e); gpuOK = false; gpuNote = "無法使用：" + (e.message || e) }
   return gpuOK;
 }
 
@@ -153,7 +153,7 @@ async function scan(J, source, text, odd, few, stock) {
       /* 有些電腦的顯示卡比處理器還慢：先量處理器一個核心的速度，跑幾秒後比一比 */
       const E = await main, t1 = performance.now(); E.X.scan(0, 8192, 0, 5000); E.take(); const cpu = 8192 / (performance.now() - t1) * 1000 * Math.max(1, (navigator.hardwareConcurrency || 4) * .7);
       let n = 8192, w; while (w = take(n)) { const t = performance.now(), h = await g.run(w.a, w.n, w.lo, w.hi), d = performance.now() - t; await give(w, h); if (d < 150 && n < 2097152) n *= 2; else if (d > 500 && n > 4096) n /= 2;
-        if (J.el > 3 && J.sp < cpu && !hit) { slowGPU = J.stop = J.swap = true } } g.close();
+        if (J.el > 3 && J.sp < cpu && !hit) { slowGPU = J.stop = J.swap = true; gpuNote = `可以用，但比處理器慢（每秒 ${num(J.sp / 1e4)} 萬個，處理器估計 ${num(cpu / 1e4)} 萬個），已自動改用處理器` } } g.close();
     } else {
       const N = Math.max(1, navigator.hardwareConcurrency || 4); how = `處理器 ${N} 核心`; const url = URL.createObjectURL(new Blob([WORKER], {type: "text/javascript"}));
       await Promise.all(Array.from({length: N}, () => new Promise((ok, no) => { const w = new Worker(url); let cur;
@@ -305,5 +305,5 @@ const API = {
   find: q => findAll(q.seed, q.pos, q.far), route: q => routeAll(q.seed, q.pos, q.in_jar, q.codes), locate,
   session: q => { if ("session" in q) put("session", q.session); return get("session", null) || {} },
   "shop/save": q => { if (!(q.flip >= 3 && q.flip <= 300 && q.jar >= 1 && q.jar <= 300)) throw new Error("數字不合理，全部解鎖時看板是 141、小壺是 69"); put("shop", {flip: q.flip, jar: q.jar}); return {} }};
-return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, run};
+return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, run, gpuNote: () => gpuNote};
 })();
