@@ -1,0 +1,314 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* 網頁版的後端：和 app.py 的 api() 提供一樣的功能，但全部在瀏覽器裡算。畫面由 build.py 直接取自 ui.html。
+   計算用的是 core/ 的 C 程式（編成 WebAssembly），排路線是 murk.py 與 cli.py 的 JavaScript 版。 */
+const WEB = (() => {
+const COLORS = ["紅", "藍", "黃", "綠"], SOURCES = ["小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜"], SPACE = 2 ** 32, STEP = 4096;
+const num = n => Math.round(n).toLocaleString("zh-TW"), hex = x => "0x" + (x >>> 0).toString(16).toUpperCase().padStart(8, "0");
+let slowGPU = false, gpuNote = "還沒試過，按「開始找種子」時會測";
+
+/* ---------- 引擎：同一份 WebAssembly，主畫面用來核對，Worker 用來掃描 ---------- */
+const LOAD = `async function load(bytes){let out="";const dec=new TextDecoder("utf-8");let X;
+const w={fd_write(fd,p,n,r){const v=new DataView(X.memory.buffer);let t=0;for(let i=0;i<n;i++){const a=v.getUint32(p+8*i,true),l=v.getUint32(p+8*i+4,true);out+=dec.decode(new Uint8Array(X.memory.buffer,a,l),{stream:true});t+=l}v.setUint32(r,t,true);return 0},proc_exit(c){throw new Error("exit")}};
+const env=new Proxy(w,{get:(o,k)=>o[k]||(()=>0)}),m=await WebAssembly.compile(bytes),imp={};
+for(const i of WebAssembly.Module.imports(m)){(imp[i.module]??={})[i.name]=env[i.name]}
+X=(await WebAssembly.instantiate(m,imp)).exports;X._initialize?.();
+return{X,take(){const t=out;out="";return t},put(t){const b=new TextEncoder().encode(t+"\\0");new Uint8Array(X.memory.buffer).set(b,X.text())}}}`;
+const load = new Function(LOAD + ";return load")(), bytes = Uint8Array.from(atob(ENGINE.wasm), c => c.charCodeAt(0));
+const main = load(bytes);
+const WORKER = LOAD + `;let E;onmessage=async({data:d})=>{try{if(d.bytes){E=await load(d.bytes);E.put(d.text);E.X.prep(d.kind);postMessage({ready:1});return}
+E.X.scan(d.a,d.n,d.lo,d.hi);const hits=[...E.take().matchAll(/FOUND (\\S+) (\\d+)/g)].map(m=>[Number(m[1]),+m[2]]);postMessage({a:d.a,n:d.n,hits})}catch(e){postMessage({err:String(e)})}}`;
+/* 種類寫錯等問題，C 程式會印原因 */
+async function prep(kind, text) {
+  let E = await main; E.take(); E.put(text); let bits = 0;
+  try { bits = E.X.prep(kind) } catch {}
+  if (!bits) throw new Error(E.take().trim() || "這組遺物有問題，請核對詞條");
+  const v = new Uint32Array(E.X.memory.buffer, E.X.cons(), 2 + 64 * 8);
+  return {bits, nc: v[0], tot: v[1], cons: v.slice(2, 2 + v[0] * 8)};
+}
+async function verify(seed, pos) { const E = await main; E.take(); const n = E.X.verify(seed, pos); return n ? {n, shape: E.take().trim().split(" ").filter(Boolean)} : null }
+
+/* ---------- 顯示卡：每個種子算出亂數，用 C 程式排好的條件從最嚴格的開始篩 ---------- */
+const WGSL = `
+struct Job { seed: u32, lo: u32, hi: u32, nc: u32, lag: u32, blocks: u32, p0: u32, p1: u32 }
+struct Con { off: u32, k: u32, lo: array<u32, 3>, w: array<u32, 3> }
+@group(0) @binding(0) var<uniform> job: Job;
+@group(0) @binding(1) var<storage, read> con: array<Con>;
+@group(0) @binding(2) var<storage, read_write> count: atomic<u32>;
+@group(0) @binding(3) var<storage, read_write> found: array<vec2u, 512>;
+var<private> st: array<vec4u, 156>;
+fn at(i: u32) -> u32 { return st[(i >> 2u) % 156u][i & 3u]; }
+fn inside(i: u32, x: u32) -> bool {
+  return (x - con[i].lo[0] < con[i].w[0]) || (x - con[i].lo[1] < con[i].w[1]) || (x - con[i].lo[2] < con[i].w[2]);
+}
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let seed = job.seed + id.x;
+  var v = vec4u(0u); var z = seed;
+  for (var i = 0u; i < 624u; i++) {
+    if (i > 0u) { z = 1812433253u * (z ^ (z >> 30u)) + i; }
+    v[i & 3u] = z;
+    if ((i & 3u) == 3u) { st[i >> 2u] = v; }
+  }
+  if (((countOneBits(st[0].x & 1u) + countOneBits(st[0].w & 0x13c9e684u)) & 1u) == 0u) { st[0].x ^= 1u; }
+  let mask = vec4u(0xdfffffefu, 0xddfecb7fu, 0xbffaffffu, 0xbffffff6u);
+  let off = con[0].off; let first = job.lo + off; let last = job.hi + off;
+  let l0 = vec4u(con[0].lo[0]); let l1 = vec4u(con[0].lo[1]); let l2 = vec4u(con[0].lo[2]);
+  let w0 = vec4u(con[0].w[0]); let w1 = vec4u(con[0].w[1]); let w2 = vec4u(con[0].w[2]);
+  var c = st[154]; var d = st[155]; var k = 0u; var m = 122u;
+  for (var b = 0u; b < job.blocks; b++) {
+    let a = st[k];
+    let r = a ^ (a << vec4u(8u)) ^ (vec4u(0u, a.xyz) >> vec4u(24u)) ^ ((st[m] >> vec4u(11u)) & mask)
+          ^ (c >> vec4u(8u)) ^ (vec4u(c.yzw, 0u) << vec4u(24u)) ^ (d << vec4u(18u));
+    st[k] = r; c = d; d = r;
+    k = select(k + 1u, 0u, k == 155u); m = select(m + 1u, 0u, m == 155u);
+    if (b < job.lag) { continue; }
+    let q = b - job.lag; if (q * 4u + 3u < first) { continue; }
+    let x = st[q % 156u];
+    let ok = ((x - l0) < w0) | ((x - l1) < w1) | ((x - l2) < w2);
+    if (!any(ok)) { continue; }
+    for (var l = 0u; l < 4u; l++) {
+      let i = q * 4u + l;
+      if (!ok[l] || i < first || i > last) { continue; }
+      let o = i - off; var good = true;
+      for (var n = 1u; n < job.nc; n++) { if (!inside(n, at(o + con[n].off))) { good = false; break; } }
+      if (good) { let h = atomicAdd(&count, 1u); if (h < 512u) { found[h] = vec2u(seed, o); } }
+    }
+  }
+}`;
+async function gpu(P) {
+  const ad = await navigator.gpu?.requestAdapter({powerPreference: "high-performance"}); if (!ad) return null;
+  const D = await ad.requestDevice(), U = GPUBufferUsage, mk = (size, usage) => D.createBuffer({size, usage});
+  const mod = D.createShaderModule({code: WGSL}), info = await mod.getCompilationInfo(), bad = info.messages.find(m => m.type === "error"); if (bad) throw new Error(bad.message);
+  const u = mk(32, U.UNIFORM | U.COPY_DST), cb = mk(P.cons.byteLength, U.STORAGE | U.COPY_DST), n = mk(4, U.STORAGE | U.COPY_DST | U.COPY_SRC), h = mk(4096, U.STORAGE | U.COPY_SRC), rd = mk(4100, U.MAP_READ | U.COPY_DST);
+  D.queue.writeBuffer(cb, 0, P.cons);
+  const pipe = await D.createComputePipelineAsync({layout: "auto", compute: {module: mod, entryPoint: "main"}});
+  const bind = D.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [u, cb, n, h].map((buffer, binding) => ({binding, resource: {buffer}}))});
+  const lag = (P.tot >> 2) + 2, api = {dead: false, close: () => D.destroy()}; D.lost.then(() => api.dead = true);
+  api.run = async (seed, count, lo, hi) => {
+    D.queue.writeBuffer(u, 0, new Uint32Array([seed, lo, hi, P.nc, lag, ((hi + P.tot) >> 2) + lag + 1, 0, 0])); D.queue.writeBuffer(n, 0, new Uint32Array([0]));
+    const e = D.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(count / 64); p.end();
+    e.copyBufferToBuffer(n, 0, rd, 0, 4); e.copyBufferToBuffer(h, 0, rd, 4, 4096); D.queue.submit([e.finish()]);
+    await rd.mapAsync(GPUMapMode.READ); const v = new Uint32Array(rd.getMappedRange().slice(0)); rd.unmap(); if (api.dead) throw new Error("顯示卡中斷");
+    const o = []; for (let i = 0; i < Math.min(v[0], 512); i++) o.push([v[1 + 2 * i], v[2 + 2 * i]]); return o };
+  return api;
+}
+/* 用一組已知答案測顯示卡，算不對就改用處理器，免得漏掉種子 */
+const DEMO = [[2, "【學者】減緩技藝進行率的下降幅度"], [0, "強化荊棘的魔法", "不包含自己，提升周圍我方人物的精力恢復速度", "集中力＋２"], [3, "出擊時，武器戰技改為「風暴足」 ※僅限能使用的武器類別"], [0, "對陷入凍傷的敵人，能強化攻擊"], [3, "出擊時，會持有「雷油脂」", "自然累積絕活量表＋３"]].map(([c, ...affixes]) => ({color: COLORS[c], affixes: [0, 1, 2].map(i => affixes[i] || "")}));
+let gpuOK = null;
+async function gpuCheck() {
+  if (gpuOK !== null) return gpuOK;
+  try { const g = await gpu(await prep(0, relicText("小壺普通", DEMO))); if (!g) { gpuNote = navigator.gpu ? "瀏覽器找不到可用的顯示卡" : "這個瀏覽器不支援（WebGPU）"; return gpuOK = false } const h = await g.run(0xC687D780, 64, 0, 5000); g.close(); gpuOK = h.some(x => x[0] === 0xC687D78E && x[1] === 4861); gpuNote = gpuOK ? "可以用" : "算出來的答案不對，已停用" } catch (e) { console.warn(e); gpuOK = false; gpuNote = "無法使用：" + (e.message || e) }
+  return gpuOK;
+}
+
+/* ---------- 掃描順序（和 cli.chunks 相同）：74–85% 從 77.2% 往兩邊 → 70–74%、85–88% → 其他，都是離中心近的先 ---------- */
+const pct = p => Math.floor(SPACE * p / 100 / STEP) * STEP, SIZE = Math.floor(SPACE / 400 / STEP) * STEP;
+const up = (a, b) => { const o = []; for (let x = a; x < b; x += SIZE) o.push([x, Math.min(b, x + SIZE)]); return o };
+const down = (a, b) => { const o = []; for (let x = a; x > b; x -= SIZE) o.push([Math.max(b, x - SIZE), x]); return o };
+const mix = (l, r) => Array.from({length: Math.max(l.length, r.length)}, (_, i) => [...l.slice(i, i + 1), ...r.slice(i, i + 1)]).flat();
+const HOT = [...mix(down(pct(77.2), pct(74)), up(pct(77.2), pct(85))), ...down(pct(74), pct(70)), ...up(pct(85), pct(88))], REST = [...up(pct(88), SPACE), ...down(pct(70), 0)];
+/* few：倉庫遺物少的帳號，起點在很前面 */
+function plan(odd, useGPU, few) {
+  const seg = (L, w, name) => L.map(([a, b]) => ({a, b, w, name})), a = "常見的種子", b = "其他種子";
+  if (odd) return [...seg(HOT, [0, 9000], a), ...seg(REST, [0, 9000], b)];
+  if (useGPU) return [...seg(HOT, [0, 5000], a), ...seg(REST, [0, 5000], b)];
+  const usual = seg(HOT, [4500, 5000], a), front = seg(HOT, [0, 4510], a + "，前面的起點");
+  return [...(few ? [...front, ...usual] : [...usual, ...front]), ...seg(REST, [0, 5000], b)];
+}
+
+/* ---------- 存在這個瀏覽器裡的資料 ---------- */
+const memory = {};
+const get = (k, d) => { try { const v = localStorage.getItem("nightcast-" + k); return v === null ? memory[k] ?? d : JSON.parse(v) } catch { return memory[k] ?? d } };
+const put = (k, v) => { memory[k] = v; try { localStorage.setItem("nightcast-" + k, JSON.stringify(v)) } catch {} };
+const flip = () => get("shop", {}).flip || 141, jar = () => get("shop", {}).jar || 69;
+const lastStart = () => { const h = get("history", []).filter(x => !x.odd).at(-1); return h ? h.first + (h.source.startsWith("小壺") ? flip() - jar() : 0) : null };
+
+/* ---------- 找種子（對應 app.py 的 Scan） ---------- */
+let state = {status: "idle"}, job = null;
+const relicText = (source, relics) => {
+  const known = new Set(source.includes("深夜") ? ENGINE.deep : ENGINE.normal);
+  return relics.map((r, i) => { const a = r.affixes.filter(Boolean), n = `第 ${i + 1} 顆`;
+    if (!COLORS.includes(r.color) || !a.length) throw new Error(n + "沒有選顏色或沒有詞條");
+    for (const x of a) if (!known.has(x)) throw new Error(`${n}的「${x}」不在這種原石的詞條清單裡，請從選單選`);
+    if (source.startsWith("收藏家") && a.length !== 3) throw new Error(`${n}只有 ${a.length} 條詞條，收藏家的一定有 3 條`);
+    return [r.color, ...a].join(" | ") }).join("\n") + "\n" };
+async function scanStart(q) {
+  if (job) throw new Error("已經在掃描中，請先暫停");
+  if (q.relics.length < 3) throw new Error("至少要 3 顆");
+  const text = relicText(q.source, q.relics), stock = q.stock === "" || q.stock == null ? null : +q.stock, near = lastStart();
+  const J = job = {stop: false, n: 0, scanned: get("draft", {id: 0}).id}; state = {status: "building", scanned: J.scanned};
+  scan(J, q.source, text, !!q.odd, near != null ? near < 4500 : stock != null && stock < 1300, stock).catch(e => { state = {status: "error", message: String(e.message || e)} }).finally(() => { const again = J.swap; job = null; if (again) scanStart(q).catch(e => { state = {status: "error", message: e.message} }) });
+}
+async function scan(J, source, text, odd, few, stock) {
+  const kind = SOURCES.indexOf(source), cpuOnly = get("cpu", false), useGPU = !cpuOnly && !slowGPU && await gpuCheck();     /* 要在 prep 之前：它會載入範例 */
+  const P = await prep(kind, text); if (P.bits < 44) throw new Error("線索太少，會出現很多個假種子，請再多抽幾顆");
+  const g = useGPU ? await gpu(P).catch(() => null) : null, segs = plan(odd, !!g, few), total = segs.reduce((x, y) => x + y.b - y.a, 0), key = JSON.stringify(["順序2", source, text, odd, !!g, few]);
+  const saved = get("progress", {}); let done = saved.key === key ? saved.done : 0, next = done, hit = null, kept = 0, how = "顯示卡", lock = null; const n0 = done, open = new Set, t0 = performance.now();
+  try { lock = await navigator.wakeLock?.request("screen") } catch {}
+  const at = x => { for (const q of segs) { if (x < q.b - q.a) return {q, a: q.a + x, left: q.b - q.a - x}; x -= q.b - q.a } };
+  /* 畫面顯示的是「這一段」的進度：同名的連續幾塊算一段 */
+  const stage = () => { const name = at(Math.min(done, total - 1)).q.name; let a = 0, x = 0, b = 0; for (const q of segs) { x += q.b - q.a; if (q.name === name) b = x; else if (!b) a = x } return {phase: `${name}（${how}每秒 ${num(J.sp / 1e4)} 萬個）`, percent: +((done - a) / (b - a) * 100).toFixed(1), eta: Math.round((b - done) / J.sp)} };
+  const take = n => { if (J.stop || hit || next >= total) return null; const {q, a, left} = at(next), c = Math.min(n, left), id = next; next += c; open.add(id); return {id, a, n: c, lo: q.w[0], hi: q.w[1]} };
+  const give = async (w, hits) => {
+    for (const [seed, pos] of hits) { const v = await verify(seed, pos); if (v && !hit) hit = {seed, first: pos, after: pos + v.n} }
+    open.delete(w.id); done = Math.min(next, ...open); J.n += w.n; J.el = (performance.now() - t0) / 1000; J.sp = J.n / J.el;
+    if (!hit && !J.stop) state = {status: "running", ...stage(), scanned: J.scanned};
+    if (performance.now() - kept > 2000) { kept = performance.now(); put("progress", {key, done}) } };
+  try {
+    if (g) {
+      /* 有些電腦的顯示卡比處理器還慢：先量處理器一個核心的速度，跑幾秒後比一比 */
+      const E = await main, t1 = performance.now(); E.X.scan(0, 8192, 0, 5000); E.take(); const cpu = 8192 / (performance.now() - t1) * 1000 * Math.max(1, (navigator.hardwareConcurrency || 4) * .7);
+      let n = 8192, w; while (w = take(n)) { const t = performance.now(), h = await g.run(w.a, w.n, w.lo, w.hi), d = performance.now() - t; await give(w, h); if (d < 150 && n < 2097152) n *= 2; else if (d > 500 && n > 4096) n /= 2;
+        if (J.el > 3 && J.sp < cpu && !hit) { slowGPU = J.stop = J.swap = true; gpuNote = `可以用，但比處理器慢（每秒 ${num(J.sp / 1e4)} 萬個，處理器估計 ${num(cpu / 1e4)} 萬個），已自動改用處理器` } } g.close();
+    } else {
+      const N = Math.max(1, navigator.hardwareConcurrency || 4); how = `處理器 ${N} 核心`; const url = URL.createObjectURL(new Blob([WORKER], {type: "text/javascript"}));
+      await Promise.all(Array.from({length: N}, () => new Promise((ok, no) => { const w = new Worker(url); let cur;
+        const nx = () => { cur = take(65536); if (cur) w.postMessage({a: cur.a, n: cur.n, lo: cur.lo, hi: cur.hi}); else { w.terminate(); ok() } };
+        w.onerror = e => { w.terminate(); J.stop = true; no(new Error(e.message || "背景運算無法啟動")) };
+        w.onmessage = async ({data: d}) => { if (d.err) { w.terminate(); J.stop = true; return no(new Error(d.err)) } if (!d.ready) await give(cur, d.hits); nx() };
+        w.postMessage({bytes, text, kind}) }))); URL.revokeObjectURL(url);
+    }
+  } finally { lock?.release?.().catch(() => {}); put("progress", {key, done}) }
+  if (J.swap) return;
+  if (hit) {
+    const inJar = source.startsWith("小壺"), d = new Date, two = x => String(x).padStart(2, "0"), secs = J.el;
+    const rec = {time: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`, seed: hex(hit.seed), first: hit.first, after: hit.after, now: hit.after + (inJar ? jar() : flip()), source, ...(odd ? {odd: true} : {}), ...(stock != null ? {stock} : {})};
+    put("history", [...get("history", []), rec].slice(-200)); put("session", {id: Math.random().toString(16).slice(2), seed: rec.seed, pos: rec.now, in_jar: inJar}); put("progress", {});
+    state = {status: "found", ...rec, scanned: J.scanned, note: `（${how}每秒 ${num(J.sp / 1e4)} 萬個，${secs < 90 ? secs.toFixed(1) + " 秒" : Math.round(secs / 60) + " 分鐘"}找到）`};
+  } else if (J.stop) state = {status: "paused", scanned: J.scanned};
+  else { put("progress", {}); state = {status: "notfound"} }
+}
+
+/* ---------- 執行 core/ 的命令列工具：在背景執行緒，用法和終端機相同 ---------- */
+const TOOL = `let M;onmessage=async({data:d})=>{try{if(d.bytes){M=WebAssembly.compile(d.bytes);return}const W=await M;
+const enc=new TextEncoder,input=enc.encode(d.input||""),args=d.args.map(a=>enc.encode(String(a)+"\\0")),out=[];let X,at=0;const V=()=>new DataView(X.memory.buffer),U=(p,n)=>new Uint8Array(X.memory.buffer,p,n);
+const w={args_sizes_get(c,s){V().setUint32(c,args.length,true);V().setUint32(s,args.reduce((x,a)=>x+a.length,0),true);return 0},args_get(p,b){args.forEach((a,i)=>{V().setUint32(p+4*i,b,true);U(b,a.length).set(a);b+=a.length});return 0},
+fd_write(fd,p,n,r){let t=0;for(let i=0;i<n;i++){const l=V().getUint32(p+8*i+4,true);out.push(U(V().getUint32(p+8*i,true),l).slice());t+=l}V().setUint32(r,t,true);return 0},
+fd_read(fd,p,n,r){let t=0;for(let i=0;i<n;i++){const b=V().getUint32(p+8*i,true),l=V().getUint32(p+8*i+4,true),s=input.subarray(at,at+l);U(b,s.length).set(s);at+=s.length;t+=s.length}V().setUint32(r,t,true);return 0},
+fd_prestat_get:()=>8,fd_seek:()=>70,proc_exit(c){throw{exit:c}}};
+const env=new Proxy(w,{get:(o,k)=>o[k]||(()=>0)}),imp={};for(const i of WebAssembly.Module.imports(W))(imp[i.module]??={})[i.name]=env[i.name];
+X=(await WebAssembly.instantiate(W,imp)).exports;let code=0;try{X._start()}catch(e){if(e.exit===undefined)throw e;code=e.exit}
+postMessage({id:d.id,code,out:await new Blob(out).text()})}catch(e){postMessage({id:d.id,err:String(e)})}}`;
+let tool = null, no = 0; const waiting = {};
+function run(args, input) {
+  if (!tool) {
+    tool = new Worker(URL.createObjectURL(new Blob([TOOL], {type: "text/javascript"})));
+    tool.onmessage = ({data: d}) => { const w = waiting[d.id]; delete waiting[d.id]; if (w) d.err ? w[1](new Error(d.err)) : w[0](d) };
+    tool.postMessage({bytes: Uint8Array.from(atob(ENGINE.tools), c => c.charCodeAt(0))});
+  }
+  return new Promise((ok, bad) => { waiting[++no] = [ok, bad]; tool.postMessage({id: no, args: ["web", ...args], input}) });
+}
+const lines = r => r.out.split("\n").filter(Boolean);
+const shown = r => { const x = r.split("|"); return [`${x[3]}，${x[2]}，${x[4]}：${x[5]}`, +x[6]] };
+const deepAt = async (seed, shop, pos, n = 1) => lines(await run(["deep", "dump", seed, shop, pos, n])).map(shown);
+const jarAt = async (seed, pos, n = 1) => lines(await run(["jar", "dump", seed, pos, n])).map(shown);
+const bigAt = async (seed, old, pos) => { const r = lines(await run(["solve", "--dump", seed, +old, pos])).find(l => l.includes("|")).split("|"); return r[3] + "｜" + r.slice(4, 7).join("｜") };
+
+/* ---------- 找目標（對應 app.py 的 find_all） ---------- */
+const PRICE = {"新": [0, 5], "舊": [0, 5], "小壺普通": [600, 0], "小壺": [1800, 0], "收藏家": [0, 10]};      // [暗痕, 王證]
+const splitAffix = t => { for (const b of ENGINE.curses) if (t.endsWith("（" + b + "）")) return {name: t.slice(0, -b.length - 2), bad: b}; return {name: t} };
+async function findAll(seed, pos, far) {
+  if (!(far >= 1 && far <= 5e6)) throw new Error("「往後找」要在 1 到 5,000,000 之間");
+  const wish = get("wish", {bad: [], goals: []}), rows = new Map; if (!wish.goals.length) throw new Error("還沒有想要的遺物，請先在左邊新增");
+  const add = (goal, kind, p, color, affixes, size) => { const code = p + (kind === "新" ? "" : kind); let r = rows.get(code);
+    if (!r) rows.set(code, r = {code, kind, deep: kind === "小壺" || kind === "收藏家", pos: p, color, size, loops: Math.round((p - pos) / (4 * flip())), affixes, murk: PRICE[kind][0], sigil: PRICE[kind][1], goals: []}); if (!r.goals.includes(goal)) r.goals.push(goal) };
+  for (const [kind, tag] of [["普通", "目標"], ["深夜", "深夜"]]) {
+    const mine = wish.goals.map((g, i) => i).filter(i => wish.goals[i].kind === kind); if (!mine.length) continue;
+    const text = mine.map(i => { const g = wish.goals[i], bad = ENGINE.curses.filter(b => wish.bad.includes(b) || g.bad.includes(b)); return [tag, g.colors.join("") || "任意", ...g.slots.map(s => s.join(" 或 ")), ...(kind === "深夜" && bad.length ? ["不要: " + bad.join(", ")] : [])].join(" | ") }).join("\n") + "\n";
+    const r = await run([...(kind === "深夜" ? ["deep", "find"] : ["find"]), seed, pos, far, "-"], text); if (r.code) throw new Error(r.out.trim().slice(-300));
+    for (const l of lines(r)) { const x = l.split("|"); if (x[0] !== "HIT") continue; const goal = mine[x[1] - 1];
+      if (kind === "普通") add(goal, x[2] === "壺" ? "小壺普通" : x[2], +x[3], x[4], x.slice(5).map(name => ({name})), " 小中大"[x.length - 5]);
+      else add(goal, x[2] === "收藏家" ? "收藏家" : "小壺", +x[3], x[5], x[7].split("／").map(splitAffix), x[4]) }
+  }
+  const out = [...rows.values()].filter(r => !(r.kind === "新" && rows.get(r.pos + "小壺普通")?.size === "大")).sort((a, b) => a.pos - b.pos);   // 小壺也出同一顆，就只列小壺
+  const goals = wish.goals.map(() => ({count: 0, near: null})), keep = [];
+  for (const r of out) { const fresh = r.goals.some(g => goals[g].count < 5); for (const g of r.goals) { goals[g].count++; goals[g].near ??= r.loops } if (fresh || keep.length < 100) keep.push(r) }      // 每個目標至少留最近 5 顆
+  return {rows: keep.slice(0, 400), total: out.length, goals, far};
+}
+
+/* ---------- 排路線（murk.py 與 cli.murk_route） ---------- */
+function fill(used, base, start, goal, jar) {
+  const best = new Map([[start, [0, null, null]]]);
+  for (let p = start; p <= goal; p++) {
+    if (!best.has(p)) continue;
+    const c = best.get(p)[0], moves = [[p + jar, c + 1, ["jar", 1]]]; let q = p;
+    for (let n = 1; n < 11; n++) { if (q - base >= used.length) break; q += +used[q - base]; if (q + jar > goal) break; moves.push([q + jar, c + 2 + n, ["buy", n, p]]) }
+    for (const [to, cost, step] of moves) if (to <= goal && (!best.has(to) || cost < best.get(to)[0])) best.set(to, [cost, p, step]);
+  }
+  if (!best.has(goal)) return null;
+  const steps = []; for (let p = goal; best.get(p)[1] !== null; p = best.get(p)[1]) steps.push(best.get(p)[2]);
+  const out = []; for (const s of steps.reverse()) if (s[0] === "jar" && out.at(-1)?.[0] === "jar") out[out.length - 1] = ["jar", out.at(-1)[1] + 1]; else out.push(s);
+  return [best.get(goal)[0], out];
+}
+function planRoute(used, cur, target, end, flip, jar, tail, inJar) {
+  const goal = target - (end === "board" ? flip : 0), full = 4 * flip; if (goal < cur + jar) return null;
+  let best = null; const consider = (steps, cost) => { if (!best || cost < best[0]) best = [cost, steps] };
+  if (goal - cur < 1500) { const r = fill(used(cur, goal - cur + 100), cur, cur, goal, jar); if (r && r[1].length && (inJar || r[1][0][0] === "jar")) consider(r[1], r[0]) }
+  const room = goal - cur - flip;
+  for (let spare = 1; spare < 5; spare++) {
+    const loops = Math.floor(room / full) - spare + 1; if (loops < 1) break;
+    if (loops <= tail + 5) { const s = cur + flip + loops * full;
+      if (goal - s >= jar) { const r = fill(used(s, goal - s + 100), s, s, goal, jar); if (r && r[1][0][0] === "jar") consider([["board"], ["loop", loops], ...r[1]], r[0] + 3) } continue }
+    const first = loops - tail, s = cur + flip + first * full + jar; if (s + 9 + jar + flip + tail * full + jar > goal) continue;
+    const u = used(s, 40);
+    for (const n of [1, 2, 3]) { let q = s; for (let i = 0; i < n; i++) q += +u[q - s]; const m = q + jar + flip + tail * full; if (goal - m < jar) continue;
+      const r = fill(used(m, goal - m + 100), m, m, goal, jar); if (r && r[1][0][0] === "jar") consider([["board"], ["loop", first], ["jar", 1], ["buy", n, s], ["board"], ["loop", tail], ...r[1]], r[0] + 5 + n) }
+  }
+  return best && [...best[1], ...(end === "board" ? [["board"]] : [])];
+}
+const KINDS = {"小壺普通": ["jar", "小壺的情景原石（600 暗痕，沒有「至 1.02」小字的）", 0, "小壺普通"], "小壺": ["jar", "小壺的暗淡情景原石", 0, "小壺深夜"], "收藏家": ["board", "收藏家的大型暗淡情景原石", 10, "收藏家深夜"], "舊": ["board", "舊池大型原石", 5, "收藏家舊"], "新": ["board", "新池大型原石", 5, "收藏家新"]};
+const targetOf = raw => { for (const k in KINDS) if (raw.endsWith(k)) return [+raw.slice(0, -k.length), k]; return [+raw, "新"] };
+async function routeOne(seed, used, cur, kind, t, inJar) {
+  const [end, what, sigil, source] = KINDS[kind], F = flip(), J = jar(), p = planRoute(used, cur, t, end, F, J, 15, inJar); if (!p) return null;
+  const steps = []; let stones = 0, loops = 0, opens = 0, at = cur;
+  for (const [i, s] of p.entries()) {
+    if (s[0] === "board") { at += F; steps.push({type: "board"}) }
+    else if (s[0] === "loop") { loops += s[1]; at += s[1] * 4 * F; steps.push({type: "loop", n: s[1]}) }
+    else if (s[0] === "jar") { opens += s[1]; at += s[1] * J; steps.push({type: "jar", n: s[1], again: i ? p[i - 1][0] === "buy" : inJar}) }
+    else { if (s[2] !== at) throw new Error("路線驗算不符"); stones += s[1]; const got = await jarAt(seed, at, s[1]); steps.push({type: "buy", n: s[1], source: "小壺普通", at, expect: got.slice(0, 3).map(x => x[0])}); at += got.reduce((x, y) => x + y[1], 0) + J }
+    steps.at(-1).after = at;
+  }
+  if (at !== t) throw new Error("路線驗算不符");
+  const [goal, n] = kind === "小壺普通" ? (await jarAt(seed, t))[0] : kind === "新" || kind === "舊" ? [await bigAt(seed, kind === "舊", t), 4] : (await deepAt(seed, end, t))[0];
+  steps.push({type: "buy", n: 1, source, at: t, expect: [goal], final: true});
+  return {steps, goal, what, loops, jar: opens, murk: stones * 600 + ({"小壺普通": 600, "小壺": 1800}[kind] || 0), sigil, next: t + n + (end === "jar" ? J : F), in_jar: end === "jar"};
+}
+async function routeAll(seed, pos, inJar, codes) {
+  const items = [...new Set(codes)].map(targetOf).sort((a, b) => a[0] - b[0]); if (!items.length) throw new Error("請先選想拿的遺物");
+  const len = Math.max(items.at(-1)[0] - pos, 0) + 400, all = (await run(["jar", "used", seed, pos, len])).out.trim(), used = (p, n) => all.slice(p - pos, p - pos + n);
+  const steps = [], goals = []; let cur = pos, murk = 0, sigil = 0, loops = 0;
+  for (const [k, [t, kind]] of items.entries()) {
+    const r = await routeOne(seed, used, cur, kind, t, inJar); if (!r) throw new Error(`第 ${k + 1} 顆${k ? "和前一顆太近，" : "離目前位置太近，"}到不了，請取消勾選它`);
+    for (const s of r.steps) steps.push({...s, goal: k}); Object.assign(steps.at(-1), {next: r.next, in_jar: r.in_jar});
+    goals.push({code: t + (kind === "新" ? "" : kind), text: r.goal, what: r.what, pos: t}); cur = r.next; inJar = r.in_jar; murk += r.murk; sigil += r.sigil; loops += r.loops;
+  }
+  return {steps, goals, murk, sigil, loops, from: pos};
+}
+
+/* ---------- 找回位置（對應 app.py 的 locate） ---------- */
+async function locate(q) {
+  const {source, seed, relics, expect} = q; if (!relics.length) throw new Error("請至少輸入 1 顆");
+  const text = relicText(source, relics), F = flip(), J = jar(), start = Math.max(0, q.start), stop = Math.max(q.stop, start + 20000), inJar = source.startsWith("小壺"), deep = source.includes("深夜"); let found;
+  const L = async (a, t) => lines(await run(a, t)).filter(l => l.startsWith("AT"));
+  if (source === "小壺普通") found = (await L(["jar", "locate", seed, start, stop, "-"], text)).map(l => +l.split(" ")[2]);
+  else if (deep) found = (await L(["scan_deep", "-", "locate", seed, start, stop], text.replace(/^(.) \| /gm, "$1 | - | "))).map(l => l.split(" ")).filter(x => (x[1] === "jar") === inJar).map(x => +x[2]);
+  else found = (await L(["solve", "--locate", seed, start, stop - start], "池: 新\n" + text)).map(l => l.split("|")).filter(x => (x[1] === "1") === (source === "收藏家舊")).map(x => +x[2]);
+  const n = Math.max(q.bought || 0, relics.length), out = [];
+  for (const p of found.slice(0, 200)) {
+    const used = deep || inJar ? (await (deep ? deepAt(seed, inJar ? "jar" : "board", p, n) : jarAt(seed, p, n))).reduce((x, y) => x + y[1], 0) : 4 * n, r = {pos: p, next: p + used + (inJar ? J : F), in_jar: inJar};
+    if (expect != null) { r.off = expect - p; r.pages = r.off % F === 0 ? r.off / F : null } out.push(r) }
+  if (expect != null) out.sort((a, b) => (a.pages === null) - (b.pages === null) || Math.abs(a.off) - Math.abs(b.off));
+  return {found: out.slice(0, 8), total: found.length};
+}
+
+/* ---------- 和 app.py 的 api() 相同的入口 ---------- */
+const API = {
+  init: () => ({names: ENGINE.normal, deep: ENGINE.deep, strong: ENGINE.strong, curses: ENGINE.curses, wish: get("wish", {bad: [], goals: []}), history: get("history", []), users: ["我"], flip: flip(), jar: jar(), ocr: false, draft: get("draft", {id: 0, source: null, relics: []}), session: get("session", null), start: lastStart()}),
+  state: () => ({...state, user: "我", draft: get("draft", {id: 0}).id}),
+  draft: q => { const d = get("draft", {id: 0, source: null, relics: []}); if (q.relics) { Object.assign(d, {id: d.id + 1, relics: q.relics.slice(0, 20), source: q.source}); put("draft", d) } return d },
+  "scan/start": scanStart, "scan/stop": () => { if (job) job.stop = true; return {} },
+  "wish/save": q => { const w = {bad: q.wish.bad, goals: q.wish.goals.map(g => ({...g, slots: g.slots.filter(s => s.length)})).filter(g => g.slots.length).slice(0, 60)}; put("wish", w); return w },
+  find: q => findAll(q.seed, q.pos, q.far), route: q => routeAll(q.seed, q.pos, q.in_jar, q.codes), locate,
+  session: q => { if ("session" in q) put("session", q.session); return get("session", null) || {} },
+  "shop/save": q => { if (!(q.flip >= 3 && q.flip <= 300 && q.jar >= 1 && q.jar <= 300)) throw new Error("數字不合理，全部解鎖時看板是 141、小壺是 69"); put("shop", {flip: q.flip, jar: q.jar}); return {} }};
+return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, run, gpuNote: () => gpuNote};
+})();

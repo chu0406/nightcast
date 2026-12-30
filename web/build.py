@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""產生網頁版 web/index.html 與 web/engine.js。需要：pip install ziglang
+"""產生網頁版，寫到 docs/（GitHub Pages 直接用這個資料夾）。需要：pip install ziglang
 畫面直接取自 ui.html，只把 api() 換成 web/api.js（在瀏覽器裡計算），所以改了 ui.html 或 core/ 之後重跑一次就好。"""
 import base64, json, re, subprocess, sys
 from pathlib import Path
@@ -9,6 +9,7 @@ ROOT = WEB.parent
 sys.path.insert(0, str(ROOT))
 import cli, ocr
 OUT = ROOT / "work" / "web"
+DOCS = ROOT / "docs"
 OUT.mkdir(parents=True, exist_ok=True)
 ZIG = [sys.executable, "-m", "ziglang", "cc", "-target", "wasm32-wasi", "-mcpu=generic+simd128", "-w", "-D_WASI_EMULATED_SIGNAL"]
 
@@ -30,7 +31,7 @@ w = cli.word_lists()
 b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
 data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"],
         "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "wasm": b64("scan.wasm"), "tools": b64("tools.wasm")}
-(WEB / "engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/，GPL-3.0-only */\nconst ENGINE = " + json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
+(DOCS / "engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/，GPL-3.0-only */\nconst ENGINE = " + json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
 
 # 畫面
 page = (ROOT / "ui.html").read_text("utf-8")
@@ -56,7 +57,7 @@ swap("</style>\n<header>", ":root{color-scheme:light dark}:root[data-theme=light
 swap('  <div class="row" id="photorow"', (WEB / "extra.html").read_text("utf-8") + '  <div class="row" id="photorow"')
 swap('<div class="card"><h2>使用者</h2>', '<div class="card" hidden><h2>使用者</h2>')
 swap('<div class="card" id="quitcard">', '<div class="card"><h2>運算方式</h2><label><input type="checkbox" id="cpu"> 不用顯示卡，只用處理器</label><p class="mut small" style="margin:6px 0 0">平常不用勾，會自動選比較快的。下次按「開始找種子」時生效。</p><p class="mut small" style="margin:6px 0 0">顯示卡：<span id="gpunote"></span></p></div>\n'
-     ' <div class="card"><h2>關於</h2><p class="mut small" style="margin:0">Nightcast 網頁版。全部在你的瀏覽器裡計算，不上傳，也不讀寫遊戲；清單和進度只存在這個瀏覽器。原始碼：<a href="https://github.com/chu0406/nightreign-relic">GitHub</a>，GPL-3.0。想法受 Smillick 的 <a href="https://github.com/Smiunion/Omnitreign">Omnitreign</a> 啟發，發布前已取得他的同意；詞條資料來自 <a href="https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator">ip1259</a>。玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 無關。</p></div>\n <div class="card" id="quitcard">')
+     ' <div class="card"><h2>關於</h2><p class="mut small" style="margin:0">Nightcast 網頁版。全部在你的瀏覽器裡計算，不上傳，也不讀寫遊戲；清單和進度只存在這個瀏覽器。原始碼：<a href="https://github.com/chu0406/nightcast">GitHub</a>，GPL-3.0。想法受 Smillick 的 <a href="https://github.com/Smiunion/Omnitreign">Omnitreign</a> 啟發，發布前已取得他的同意；詞條資料來自 <a href="https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator">ip1259</a>。玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 無關。</p></div>\n <div class="card" id="quitcard">')
 i, j = page.index("async function api(path,body={}){"), page.index("/* 確認視窗")
 page = page[:i] + "const api=(path,body={})=>WEB.api(path,body);\n" + page[j:]
 swap('const onPhone=!["127.0.0.1","localhost"].includes(location.hostname);', "const onPhone=true;   // 網頁版沒有「連接手機」和「結束程式」")
@@ -66,6 +67,7 @@ i = page.rindex("(async()=>{for(const s of document")
 page = page[:i] + (WEB / "extra.js").read_text("utf-8") + page[i:]
 i = page.index("<script>\nconst $=")
 page = page[:i] + '<script src="engine.js"></script>\n<script src="api.js"></script>\n' + page[i:].rstrip() + "\n</body></html>\n"
-(WEB / "index.html").write_text(page, "utf-8")
+(DOCS / "index.html").write_text(page, "utf-8")
+(DOCS / "api.js").write_text((WEB / "api.js").read_text("utf-8"), "utf-8")
 for n in ("index.html", "engine.js", "api.js"):
-    print("web/" + n, (WEB / n).stat().st_size)
+    print("docs/" + n, (DOCS / n).stat().st_size)
