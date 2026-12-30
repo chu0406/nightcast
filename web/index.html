@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>遺物種子搜尋</title>
+<meta name="claude:search" content="《艾爾登法環 黑夜君臨》遺物種子搜尋工具。輸入在小壺或收藏家連續買到的原石顏色與詞條，在瀏覽器裡找出這次開機的隨機種子與目前位置，支援普通與深夜（暗淡）原石。深色介面，五顆寶石對應五顆遺物。Elden Ring Nightreign relic seed finder.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<style>
+:root{--bg:#10201f;--deep:#0a1615;--up:#1a302e;--line:#37524f;--ink:#f1ece0;--dim:#a9bdb8;--go:#8fe3d6;--bad:#ff9a8c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Noto Serif TC","Songti TC",serif;line-height:1.15;margin:0}h1{font-size:clamp(32px,6vw,46px)}h2{font-size:23px;margin-bottom:12px}
+p{margin:0 0 12px;max-width:66ch}a{color:var(--go)}.dim{color:var(--dim);font-size:14px}
+button,input,textarea{font:inherit;color:inherit;background:var(--up);border:1px solid var(--line);border-radius:4px;min-height:44px;padding:8px 13px}
+button{cursor:pointer}button:hover{border-color:var(--dim)}button:disabled{opacity:.45;cursor:default}
+.go{background:var(--go);border-color:var(--go);color:#0a1615;font-weight:700}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.band{padding:28px max(16px,5vw)}.band>*{max-width:1120px;margin-inline:auto}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<header class="band" style="background:var(--deep)"><div>
+<h1>找出你的遺物種子</h1>
+<p style="margin-top:12px">重開遊戲，不要出擊，直接到小壺<b>一次買 5 顆「情景原石」</b>（600 暗痕，沒有「至 1.02」小字）。照順序填進來，停在結果畫面不要動。</p>
+<div class="row"><button id="demo">載入範例</button><button id="wipe">清空</button><button id="pasteopen" aria-expanded="false">貼上文字</button></div>
+<div id="pastebox" hidden style="margin-top:12px"><label for="ptext" class="dim">一行一顆，例如：綠｜靈巧＋1｜提升大劍的攻擊力。繁體、簡體都可以。</label>
+<textarea id="ptext" style="display:block;width:100%;height:150px;margin:6px 0 8px"></textarea><button id="pgo" class="go">填入</button> <span id="pmsg" role="status"></span></div>
+</div></header>
+
+<style>
+#kinds button{flex:1 1 150px;text-align:left;line-height:1.35}#kinds small{display:block;color:var(--dim)}#kinds [aria-pressed=true]{border-color:var(--go);box-shadow:inset 0 0 0 1px var(--go)}
+.rel{display:grid;grid-template-columns:76px 188px minmax(0,1fr);gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.rel svg{width:76px;height:76px;display:block}.rel polygon{transition:fill .25s}
+.cs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.cs button{padding:0;border-bottom-width:5px}.cs [aria-pressed=true]{color:#0a1615;font-weight:700}
+.ef{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ef input{width:100%}.ef .no{border-color:var(--bad)}
+@media(max-width:900px){.rel{grid-template-columns:56px minmax(0,1fr)}.rel svg{width:56px;height:56px}.ef{grid-column:1/-1}}
+@media(max-width:600px){.ef{grid-template-columns:minmax(0,1fr)}}
+#ac{position:absolute;z-index:9;max-height:300px;overflow-y:auto;background:var(--deep);border:1px solid var(--go);border-radius:4px}
+#ac div{padding:10px 12px;cursor:pointer;line-height:1.4;border-bottom:1px solid var(--up)}#ac [aria-selected=true],#ac div:hover{background:var(--up)}
+</style>
+<main>
+<section class="band"><div>
+<h2>你買的是哪一種</h2><div class="row" id="kinds" style="align-items:stretch" role="group" aria-label="原石種類"></div>
+<p class="dim" style="margin-top:10px">商品上沒有「至 1.02」小字是新池，有是舊池。舊池目前只支援收藏家的大型情景原石。</p>
+<h2 style="margin-top:26px">照抽到的順序</h2><div id="rels"></div>
+<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><button id="add">再加一顆</button><span id="info" class="dim" role="status"></span></div>
+</div><div id="ac" role="listbox" aria-label="符合的詞條" hidden></div></section>
+
+<style>
+#bar{height:14px;background:var(--up);border-radius:2px;overflow:hidden;margin:16px 0 10px}#bar b{display:block;height:100%;width:0;background:var(--go)}
+#speed{font-size:clamp(28px,5vw,40px);font-weight:700;line-height:1.1}
+#found{background:var(--go);color:#0a1615}#found h2{margin:0}#found dl{display:flex;flex-wrap:wrap;gap:8px 44px;margin:14px 0}#found dt{font-size:14px}#found dd{margin:0;font-size:clamp(30px,6vw,46px);font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+#found button{background:#0a1615;color:var(--ink);border-color:#0a1615}#found :focus-visible{outline-color:#0a1615}
+</style>
+<section class="band" style="background:var(--deep)"><div>
+<h2>找種子</h2>
+<p><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="odd" style="flex:none;width:22px;min-height:22px;accent-color:var(--go)"> 開遊戲後，買這幾顆之前還做過別的事（翻看板、逛別家店、買東西）</label></p>
+<p><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="cpu" style="flex:none;width:22px;min-height:22px;accent-color:var(--go)"> 不用顯示卡，只用處理器（比較慢）</label></p>
+<div class="row"><button id="run" class="go">開始找</button><button id="again" hidden>從頭找</button></div>
+<div id="bar"><b></b></div><div id="speed"></div><p id="stat" role="status" class="dim" style="margin-top:6px">會先找最常出現的範圍，再找其他。頁面要保持開著，手機請不要鎖屏。</p>
+</div></section>
+<section class="band" id="found" hidden aria-live="polite"><div>
+<h2>找到了</h2><dl><div><dt>種子</dt><dd id="fseed"></dd></div><div><dt>關掉結果畫面後的位置</dt><dd id="fpos"></dd></div></dl>
+<p id="fshape"></p><p id="fnote"></p><div class="row"><button id="copy">複製種子和位置</button></div></div></section>
+</main>
+<footer class="band"><div class="dim"><p>全部在你的瀏覽器裡計算，不上傳、不讀寫遊戲。位置是用商店商品全部解鎖計算的（小壺 69、收藏家 141）；沒有全部解鎖的帳號會不一樣，請先買 1 顆核對。</p>
+<p>原始碼：<a href="https://github.com/chu0406/nightreign-relic">chu0406/nightreign-relic</a>，GPL-3.0。想法受 Smillick 的 <a href="https://github.com/Smiunion/Omnitreign">Omnitreign</a> 啟發；詞條資料來自 <a href="https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator">ip1259</a>。玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 無關。</p></div></footer>
+
+<script src="engine.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), nf = x => Math.round(x).toLocaleString("zh-TW"), hex = x => "0x" + (x >>> 0).toString(16).toUpperCase().padStart(8, "0");
+const COL = [["紅", "#e2604f"], ["藍", "#5fa6ea"], ["黃", "#e6c24a"], ["綠", "#62bd84"]], SPACE = 2 ** 32, STEP = 4096;
+/* 順序和 core/scan.c 的 KIND 相同：[名稱, 說明, 建議顆數, 關結果前進幾格, 深夜, 每顆固定幾條詞條] */
+const KIND = [["小壺・情景原石", "新池，600 暗痕", 5, 69, 0, 0], ["小壺・暗淡情景原石", "新池，1,800 暗痕", 4, 69, 1, 0], ["收藏家・大型情景原石", "新池，5 王證", 3, 141, 0, 3], ["收藏家・大型情景原石", "舊池，5 王證", 3, 141, 0, 3], ["收藏家・大型暗淡情景原石", "新池，10 王證", 3, 141, 1, 3]];
+const blank = n => Array.from({length: n}, () => ({c: -1, e: ["", "", ""]}));
+let slowGPU = false;
+let s = {kind: 0, rels: blank(5), odd: false, cpu: false, key: "", done: 0, hit: null}, job = null;
+
+/* ---------- 引擎：同一份 WebAssembly，主畫面用來核對，Worker 用來掃描 ---------- */
+const LOAD = `async function load(bytes){let out="";const dec=new TextDecoder("utf-8");let X;
+const w={fd_write(fd,p,n,r){const v=new DataView(X.memory.buffer);let t=0;for(let i=0;i<n;i++){const a=v.getUint32(p+8*i,true),l=v.getUint32(p+8*i+4,true);out+=dec.decode(new Uint8Array(X.memory.buffer,a,l),{stream:true});t+=l}v.setUint32(r,t,true);return 0},proc_exit(c){throw new Error("exit")}};
+const env=new Proxy(w,{get:(o,k)=>o[k]||(()=>0)}),m=await WebAssembly.compile(bytes),imp={};
+for(const i of WebAssembly.Module.imports(m)){(imp[i.module]??={})[i.name]=env[i.name]}
+X=(await WebAssembly.instantiate(m,imp)).exports;X._initialize?.();
+return{X,take(){const t=out;out="";return t},put(t){const b=new TextEncoder().encode(t+"\\0");new Uint8Array(X.memory.buffer).set(b,X.text())}}}`;
+const load = new Function(LOAD + ";return load")(), bytes = Uint8Array.from(atob(ENGINE.wasm), c => c.charCodeAt(0));
+const main = load(bytes);
+const WORKER = LOAD + `;let E;onmessage=async({data:d})=>{try{if(d.bytes){E=await load(d.bytes);E.put(d.text);E.X.prep(d.kind);postMessage({ready:1});return}
+E.X.scan(d.a,d.n,d.lo,d.hi);const hits=[...E.take().matchAll(/FOUND (\\S+) (\\d+)/g)].map(m=>[Number(m[1]),+m[2]]);postMessage({a:d.a,n:d.n,hits})}catch(e){postMessage({err:String(e)})}}`;
+/* 種類寫錯等問題，C 程式會印原因 */
+async function prep(kind, text) {
+  let E = await main; E.take(); E.put(text); let bits = 0;
+  try { bits = E.X.prep(kind) } catch {}
+  if (!bits) throw new Error(E.take().trim() || "這組遺物有問題，請核對詞條");
+  const v = new Uint32Array(E.X.memory.buffer, E.X.cons(), 2 + 64 * 8);
+  return {bits, nc: v[0], tot: v[1], cons: v.slice(2, 2 + v[0] * 8)};
+}
+async function verify(seed, pos) { const E = await main; E.take(); const n = E.X.verify(seed, pos); return n ? {n, shape: E.take().trim().split(" ").filter(Boolean)} : null }
+
+/* ---------- 顯示卡：每個種子算出亂數，用 C 程式排好的條件從最嚴格的開始篩 ---------- */
+const WGSL = `
+struct Job { seed: u32, lo: u32, hi: u32, nc: u32, lag: u32, blocks: u32, p0: u32, p1: u32 }
+struct Con { off: u32, k: u32, lo: array<u32, 3>, w: array<u32, 3> }
+@group(0) @binding(0) var<uniform> job: Job;
+@group(0) @binding(1) var<storage, read> con: array<Con>;
+@group(0) @binding(2) var<storage, read_write> count: atomic<u32>;
+@group(0) @binding(3) var<storage, read_write> found: array<vec2u, 512>;
+var<private> st: array<vec4u, 156>;
+fn at(i: u32) -> u32 { return st[(i >> 2u) % 156u][i & 3u]; }
+fn inside(i: u32, x: u32) -> bool {
+  return (x - con[i].lo[0] < con[i].w[0]) || (x - con[i].lo[1] < con[i].w[1]) || (x - con[i].lo[2] < con[i].w[2]);
+}
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let seed = job.seed + id.x;
+  var v = vec4u(0u); var z = seed;
+  for (var i = 0u; i < 624u; i++) {
+    if (i > 0u) { z = 1812433253u * (z ^ (z >> 30u)) + i; }
+    v[i & 3u] = z;
+    if ((i & 3u) == 3u) { st[i >> 2u] = v; }
+  }
+  if (((countOneBits(st[0].x & 1u) + countOneBits(st[0].w & 0x13c9e684u)) & 1u) == 0u) { st[0].x ^= 1u; }
+  let mask = vec4u(0xdfffffefu, 0xddfecb7fu, 0xbffaffffu, 0xbffffff6u);
+  let off = con[0].off; let first = job.lo + off; let last = job.hi + off;
+  let l0 = vec4u(con[0].lo[0]); let l1 = vec4u(con[0].lo[1]); let l2 = vec4u(con[0].lo[2]);
+  let w0 = vec4u(con[0].w[0]); let w1 = vec4u(con[0].w[1]); let w2 = vec4u(con[0].w[2]);
+  var c = st[154]; var d = st[155]; var k = 0u; var m = 122u;
+  for (var b = 0u; b < job.blocks; b++) {
+    let a = st[k];
+    let r = a ^ (a << vec4u(8u)) ^ (vec4u(0u, a.xyz) >> vec4u(24u)) ^ ((st[m] >> vec4u(11u)) & mask)
+          ^ (c >> vec4u(8u)) ^ (vec4u(c.yzw, 0u) << vec4u(24u)) ^ (d << vec4u(18u));
+    st[k] = r; c = d; d = r;
+    k = select(k + 1u, 0u, k == 155u); m = select(m + 1u, 0u, m == 155u);
+    if (b < job.lag) { continue; }
+    let q = b - job.lag; if (q * 4u + 3u < first) { continue; }
+    let x = st[q % 156u];
+    let ok = ((x - l0) < w0) | ((x - l1) < w1) | ((x - l2) < w2);
+    if (!any(ok)) { continue; }
+    for (var l = 0u; l < 4u; l++) {
+      let i = q * 4u + l;
+      if (!ok[l] || i < first || i > last) { continue; }
+      let o = i - off; var good = true;
+      for (var n = 1u; n < job.nc; n++) { if (!inside(n, at(o + con[n].off))) { good = false; break; } }
+      if (good) { let h = atomicAdd(&count, 1u); if (h < 512u) { found[h] = vec2u(seed, o); } }
+    }
+  }
+}`;
+async function gpu(P) {
+  const ad = await navigator.gpu?.requestAdapter({powerPreference: "high-performance"}); if (!ad) return null;
+  const D = await ad.requestDevice(), U = GPUBufferUsage, mk = (size, usage) => D.createBuffer({size, usage});
+  const mod = D.createShaderModule({code: WGSL}), info = await mod.getCompilationInfo(), bad = info.messages.find(m => m.type === "error"); if (bad) throw new Error(bad.message);
+  const u = mk(32, U.UNIFORM | U.COPY_DST), cb = mk(P.cons.byteLength, U.STORAGE | U.COPY_DST), n = mk(4, U.STORAGE | U.COPY_DST | U.COPY_SRC), h = mk(4096, U.STORAGE | U.COPY_SRC), rd = mk(4100, U.MAP_READ | U.COPY_DST);
+  D.queue.writeBuffer(cb, 0, P.cons);
+  const pipe = await D.createComputePipelineAsync({layout: "auto", compute: {module: mod, entryPoint: "main"}});
+  const bind = D.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [u, cb, n, h].map((buffer, binding) => ({binding, resource: {buffer}}))});
+  const lag = (P.tot >> 2) + 2, api = {dead: false, close: () => D.destroy()}; D.lost.then(() => api.dead = true);
+  api.run = async (seed, count, lo, hi) => {
+    D.queue.writeBuffer(u, 0, new Uint32Array([seed, lo, hi, P.nc, lag, ((hi + P.tot) >> 2) + lag + 1, 0, 0])); D.queue.writeBuffer(n, 0, new Uint32Array([0]));
+    const e = D.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(count / 64); p.end();
+    e.copyBufferToBuffer(n, 0, rd, 0, 4); e.copyBufferToBuffer(h, 0, rd, 4, 4096); D.queue.submit([e.finish()]);
+    await rd.mapAsync(GPUMapMode.READ); const v = new Uint32Array(rd.getMappedRange().slice(0)); rd.unmap(); if (api.dead) throw new Error("顯示卡中斷");
+    const o = []; for (let i = 0; i < Math.min(v[0], 512); i++) o.push([v[1 + 2 * i], v[2 + 2 * i]]); return o };
+  return api;
+}
+/* 用一組已知答案測顯示卡，算不對就改用處理器，免得漏掉種子 */
+const DEMO = [[2, "【學者】減緩技藝進行率的下降幅度"], [0, "強化荊棘的魔法", "不包含自己，提升周圍我方人物的精力恢復速度", "集中力＋２"], [3, "出擊時，武器戰技改為「風暴足」 ※僅限能使用的武器類別"], [0, "對陷入凍傷的敵人，能強化攻擊"], [3, "出擊時，會持有「雷油脂」", "自然累積絕活量表＋３"]].map(([c, ...e]) => ({c, e: [0, 1, 2].map(i => e[i] || "")}));
+let gpuOK = null;
+async function gpuCheck() {
+  if (gpuOK !== null) return gpuOK;
+  try { const g = await gpu(await prep(0, relicText(DEMO))); if (!g) return gpuOK = false; const h = await g.run(0xC687D780, 64, 0, 5000); g.close(); gpuOK = h.some(x => x[0] === 0xC687D78E && x[1] === 4861) } catch (e) { console.warn(e); gpuOK = false }
+  return gpuOK;
+}
+
+/* ---------- 掃描順序：74–85%（從 77.2% 往兩邊）→ 70–74%、85–88% → 其他 ---------- */
+const pct = p => Math.floor(SPACE * p / 100 / STEP) * STEP;
+const HOT = [[pct(77.2), pct(85)], [pct(74), pct(77.2)], [pct(70), pct(74)], [pct(85), pct(88)]], REST = [[pct(88), SPACE], [0, pct(70)]];
+function plan(odd, useGPU) {
+  const seg = (L, w, name) => L.map(([a, b]) => ({a, b, w, name})), a = "常見的種子", b = "其他種子";
+  if (odd) return [...seg(HOT, [0, 9000], a), ...seg(REST, [0, 9000], b)];
+  if (useGPU) return [...seg(HOT, [0, 5000], a), ...seg(REST, [0, 5000], b)];
+  return [...seg(HOT, [4500, 5000], a), ...seg(HOT, [0, 4510], a + "，前面的起點"), ...seg(REST, [0, 5000], b)];
+}
+const relicText = R => R.map(r => [COL[r.c][0], ...r.e.filter(Boolean)].join(" | ")).join("\n") + "\n";
+const dur = x => x < 60 ? "不到 1 分鐘" : x < 5400 ? `約 ${Math.round(x / 60)} 分鐘` : `約 ${(x / 3600).toFixed(1)} 小時`;
+
+async function start() {
+  const {R, bad} = check(); if (bad) return say(bad);
+  const J = job = {stop: false, t: 0, n: 0}; $("found").hidden = true; ui(); say("準備中…"); let lock = null;
+  try {
+    const useGPU = !s.cpu && !slowGPU && await gpuCheck();     /* 要在 prep 之前：它會載入範例 */
+    const text = relicText(R), P = await prep(s.kind, text); if (P.bits < 46) throw new Error("線索太少，會找到很多假種子。請再多買幾顆。");
+    let g = null; if (useGPU) g = await gpu(P).catch(() => null);
+    const segs = plan(s.odd, !!g), total = segs.reduce((x, y) => x + y.b - y.a, 0), key = JSON.stringify([s.kind, text, s.odd, !!g]);
+    if (s.key !== key) { s.key = key; s.done = 0 } s.hit = null; save();
+    try { lock = await navigator.wakeLock?.request("screen") } catch {}
+    /* 依 next 發工作；done 只算到「前面全部做完」的地方，暫停再開不會漏 */
+    let next = s.done; const open = new Set, t0 = performance.now(), n0 = s.done; J.how = g ? "顯示卡" : "";
+    const locate = x => { for (const q of segs) { if (x < q.b - q.a) return {q, a: q.a + x, left: q.b - q.a - x}; x -= q.b - q.a } };
+    const take = n => { if (J.stop || J.hit || next >= total) return null; const {q, a, left} = locate(next), c = Math.min(n, left), id = next; next += c; open.add(id); return {id, a, n: c, lo: q.w[0], hi: q.w[1]} };
+    const give = async (w, hits) => {
+      for (const [seed, pos] of hits) { const v = await verify(seed, pos); if (v && !J.hit) J.hit = {seed, first: pos, pos: pos + v.n + KIND[s.kind][3], shape: v.shape} }
+      open.delete(w.id); s.done = Math.min(next, ...open); J.n += w.n; const el = (performance.now() - t0) / 1000, sp = J.n / el; J.sp = sp; J.el = el;
+      if (!J.hit) { $("bar").firstChild.style.width = s.done / total * 100 + "%"; $("speed").textContent = `每秒 ${nf(sp / 1e4)} 萬個種子`; const q = locate(Math.min(s.done, total - 1));
+        say(`用${J.how}找「${q.q.name}」，全部進度 ${(s.done / total * 100).toFixed(1)}%。這一輪最多再${dur((total - s.done) / sp)}，通常不用全部找完。`) }
+      if (performance.now() - (J.saved || 0) > 2000) { J.saved = performance.now(); save() } };
+    /* 有些電腦的顯示卡比處理器還慢：先量處理器一個核心的速度，跑幾秒後比一比 */
+    if (g) { const E = await main, t1 = performance.now(); E.X.scan(0, 8192, 0, 5000); E.take(); const cpu = 8192 / (performance.now() - t1) * 1000 * Math.max(1, (navigator.hardwareConcurrency || 4) * .7);
+      let n = 8192, w; while (w = take(n)) { const t = performance.now(), h = await g.run(w.a, w.n, w.lo, w.hi), d = performance.now() - t; await give(w, h); if (d < 150 && n < 2097152) n *= 2; else if (d > 500 && n > 4096) n /= 2;
+        if (J.el > 3 && J.sp < cpu && !J.hit) { slowGPU = J.stop = true; J.swap = true } } g.close() }
+    else {
+      const N = Math.max(1, navigator.hardwareConcurrency || 4); J.how = `處理器 ${N} 個核心`; const url = URL.createObjectURL(new Blob([WORKER], {type: "text/javascript"}));
+      await Promise.all(Array.from({length: N}, () => new Promise((ok, no) => { const w = new Worker(url); let cur;
+        const nx = () => { cur = take(65536); if (cur) w.postMessage({a: cur.a, n: cur.n, lo: cur.lo, hi: cur.hi}); else { w.terminate(); ok() } };
+        w.onerror = e => { w.terminate(); no(new Error(e.message || "背景運算無法啟動")) };
+        w.onmessage = async ({data: d}) => { if (d.err) { w.terminate(); return no(new Error(d.err)) } if (!d.ready) await give(cur, d.hits); nx() };
+        w.postMessage({bytes, text, kind: s.kind}) }))); URL.revokeObjectURL(url);
+    }
+    if (J.hit) { s.hit = {...J.hit, kind: s.kind, secs: J.el, sp: J.sp, how: J.how}; s.done = 0; s.key = ""; say(`${J.how}，花了 ${J.el < 90 ? J.el.toFixed(1) + " 秒" : dur(J.el)}。`); showHit(true) }
+    else if (J.swap) { s.done = 0; s.key = "" }
+    else if (J.stop) say(`已暫停在 ${(s.done / total * 100).toFixed(1)}%，再按會接著找。`);
+    else { s.done = 0; s.key = ""; say(s.odd ? "全部找完，沒有符合的種子。請核對原石種類、顏色、詞條和順序。" : "全部找完，沒有符合的種子。請核對種類、顏色、詞條和順序；開遊戲後做過別的事，就勾選上面那一格再找。") }
+  } catch (e) { say("停止了：" + (e.message || e)) }
+  lock?.release?.().catch(() => {}); job = null; save(); ui(); if (J.swap) start();
+}
+const say = t => $("stat").textContent = t;
+function showHit(go) {
+  const h = s.hit; $("found").hidden = !h; if (!h) return; $("fseed").textContent = hex(h.seed); $("fpos").textContent = nf(h.pos).replace(/,/g, "");
+  $("fshape").textContent = h.shape.length ? `可以用外形核對，你買的應該依序是：${h.shape.join("、")}。` : "";
+  $("fnote").textContent = `第一顆在位置 ${h.first}。每秒 ${nf(h.sp / 1e4)} 萬個種子，${h.how}。關掉遊戲後，這個種子就不能用了。`;
+  if (go) $("found").scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+function ui() { $("run").textContent = job ? "暫停" : s.done ? "繼續找" : "開始找"; $("again").hidden = !!job || !s.done; for (const i of ["odd", "cpu"]) $(i).disabled = !!job }
+
+/* ---------- 輸入 ---------- */
+const plain = t => [...t.normalize("NFKC").toUpperCase()].map(c => ENGINE.fold[c] || c).join("").replace(/绝招/g, "绝活").replace(/专注值/g, "FP").replace(/[\s,，。.、:：;「」『』“”"'()【】《》·・]/g, "").replace(/※.*/, "");
+const index = names => ({names, key: names.map(plain)}), LIST = [index(ENGINE.normal), index(ENGINE.deep)], list = () => LIST[KIND[s.kind][4]];
+/* 完整名稱優先；只寫一部分時，剛好符合一條才算數 */
+function full(t, L = list()) { const q = plain(t); if (!q) return ""; const i = L.key.indexOf(q); if (i >= 0) return L.names[i]; const m = L.key.map((k, j) => k.includes(q) ? j : -1).filter(j => j >= 0); return m.length === 1 ? L.names[m[0]] : null }
+function check() {
+  const R = [], K = KIND[s.kind]; let bad = "";
+  s.rels.forEach((r, i) => { const t = r.e.filter(x => x.trim()); if (r.c < 0 && !t.length) return; const e = t.map(x => full(x)), n = `第 ${i + 1} 顆`;
+    bad ||= r.c < 0 ? n + "還沒選顏色" : !e.length ? n + "還沒填詞條" : e.includes(null) ? n + "有詞條認不出來，請從清單點選" : new Set(e).size < e.length ? n + "詞條重複了" : K[5] && e.length < 3 ? n + "要填滿 3 條" : ""; R.push({c: r.c, e: e.map(x => x || "")}) });
+  if (!bad && R.length < K[2]) bad = `${K[0]}要填 ${K[2]} 顆，還差 ${K[2] - R.length} 顆`;
+  $("info").textContent = bad ? bad + "。" : `已填 ${R.length} 顆，可以開始找。`; return {R, bad: bad && bad + "。"};
+}
+const P1 = [[50, 4], [80, 24], [94, 56], [76, 88], [44, 96], [14, 78], [6, 42], [22, 18]], P2 = [[51, 27], [66, 35], [73, 52], [63, 68], [47, 72], [31, 63], [27, 46], [36, 32]], LI = [96, 78, 52, 34, 28, 40, 66, 88];
+const gem = c => { const f = c < 0 ? "#3b5552" : COL[c][1]; return `<svg viewBox="0 0 100 100" aria-hidden="true">${P1.map((p, i) => { const j = (i + 1) % 8; return `<polygon fill="color-mix(in oklab,${f} ${LI[i]}%,#0a1615)" points="${[p, P1[j], P2[j], P2[i]].join(" ")}"/>` }).join("")}<polygon fill="color-mix(in oklab,${f} 82%,#fff)" points="${P2.join(" ")}"/><polygon fill="#fff" opacity=".38" points="51,27 66,35 40,55 27,46 36,32"/></svg>` };
+function draw() {
+  $("kinds").innerHTML = KIND.map((k, i) => `<button id="k${i}" data-kind="${i}" aria-pressed="${i === s.kind}">${k[0]}<small>${k[1]}</small></button>`).join("");
+  $("rels").innerHTML = s.rels.map((r, i) => `<div class="rel">${gem(r.c)}<div class="cs" role="group" aria-label="第 ${i + 1} 顆的顏色">${COL.map((c, j) => `<button id="c${i}-${j}" data-r="${i}" data-c="${j}" aria-pressed="${r.c === j}" style="border-bottom-color:${c[1]}${r.c === j ? ";background:" + c[1] : ""}">${c[0]}</button>`).join("")}</div><div class="ef">${[0, 1, 2].map(j => `<input id="e${i}-${j}" data-i="${i}" data-j="${j}" role="combobox" aria-expanded="false" aria-controls="ac" autocomplete="off" aria-label="第 ${i + 1} 顆詞條 ${j + 1}" placeholder="${j && !KIND[s.kind][5] ? "沒有就空白" : "詞條 " + (j + 1)}">`).join("")}</div></div>`).join("");
+  s.rels.forEach((r, i) => r.e.forEach((v, j) => { const x = $(`e${i}-${j}`); x.value = x.title = v; x.classList.toggle("no", !!v.trim() && full(v) === null) }));
+  $("odd").checked = s.odd; $("cpu").checked = s.cpu; check(); ui(); showHit();
+}
+const KEY = "nightreign-seed", save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch {} };
+const change = () => { s.hit = null; save(); draw() };
+
+/* 打幾個字就列出符合的詞條，空格可以分開多個關鍵字 */
+const ac = $("ac"); let box = null, opts = [], sel = 0;
+const hide = () => { ac.hidden = true; box?.setAttribute("aria-expanded", "false"); box = null };
+function show(x) {
+  const q = x.value.split(/\s+/).map(plain).filter(Boolean), L = list(); if (!q.length || L.names.includes(x.value)) return hide();
+  opts = L.names.filter((_, i) => q.every(k => L.key[i].includes(k))).sort((a, b) => a.length - b.length).slice(0, 60); box = x; sel = 0;
+  ac.innerHTML = opts.map((o, i) => `<div role="option" data-o="${i}" aria-selected="${!i}">${o}</div>`).join("") || "<div>沒有符合的詞條，換短一點的關鍵字</div>";
+  const r = x.getBoundingClientRect(), w = Math.min(innerWidth - 24, Math.max(r.width, 320)); ac.style.cssText = `width:${w}px;left:${Math.min(r.left, innerWidth - w - 12)}px;top:${r.bottom + scrollY + 4}px`; ac.hidden = false; x.setAttribute("aria-expanded", "true");
+}
+function pick(i) { if (!opts[i] || !box) return; const {i: a, j: b} = box.dataset; s.rels[a].e[b] = opts[i]; hide(); change(); $(`e${a}-${b < 2 ? +b + 1 : b}`).focus() }
+const R = $("rels");
+R.addEventListener("input", e => { const d = e.target.dataset; if (d.i) { s.rels[d.i].e[d.j] = e.target.value; s.hit = null; $("found").hidden = true; save(); check(); show(e.target) } });
+R.addEventListener("focusin", e => { if (e.target.dataset.i) show(e.target); else hide() });
+R.addEventListener("focusout", () => setTimeout(() => { if (document.activeElement !== box) hide() }, 150));
+R.addEventListener("change", e => { const d = e.target.dataset; if (d.i) { const f = full(e.target.value); if (f) { s.rels[d.i].e[d.j] = e.target.value = f; save() } e.target.classList.toggle("no", f === null); check() } });
+R.addEventListener("keydown", e => { if (ac.hidden || e.isComposing) return; const k = e.key; if (k === "Enter") pick(sel); else if (k === "Escape") hide(); else if (k === "ArrowDown" || k === "ArrowUp") { sel = (sel + (k === "ArrowDown" ? 1 : -1) + opts.length) % (opts.length || 1); [...ac.children].forEach((o, i) => { o.setAttribute("aria-selected", i === sel); if (i === sel) o.scrollIntoView({block: "nearest"}) }) } else return; e.preventDefault() });
+ac.addEventListener("mousedown", e => e.preventDefault()); ac.addEventListener("click", e => pick(+e.target.dataset.o));
+R.addEventListener("click", e => { const d = e.target.closest("button")?.dataset; if (d?.c) { const r = s.rels[d.r]; r.c = r.c === +d.c ? -1 : +d.c; change(); $(`c${d.r}-${d.c}`).focus({preventScroll: true}) } });
+$("kinds").onclick = e => { const d = e.target.closest("button")?.dataset; if (d && !job) { s.kind = +d.kind; change(); $("k" + d.kind).focus() } };
+$("add").onclick = () => { if (s.rels.length < 8) s.rels.push(...blank(1)); change() };
+$("wipe").onclick = () => { if (job) return; s.rels = blank(5); s.done = 0; s.key = ""; change() };
+$("demo").onclick = () => { if (job) return; s.kind = 0; s.rels = JSON.parse(JSON.stringify(DEMO)); s.odd = false; change(); say("這是已知答案的範例，答案是 0xC687D78E、位置 4943。") };
+$("pasteopen").onclick = e => { const o = $("pastebox").hidden; $("pastebox").hidden = !o; e.target.setAttribute("aria-expanded", o); if (o) $("ptext").focus() };
+$("pgo").onclick = () => {
+  if (job) return; const out = [], no = [];
+  for (const l of $("ptext").value.split(/\n/)) { const m = l.normalize("NFKC").match(/^\s*(?:第?\s*\d+\s*[顆颗]?\s*[.、):]\s*)?(紅|红|藍|蓝|黃|黄|綠|绿)\s*色?\s*[|/,、:]\s*(.+)$/); if (!m) continue;
+    const c = "紅藍黃綠".indexOf({红: "紅", 蓝: "藍", 黄: "黃", 绿: "綠"}[m[1]] || m[1]), e = m[2].split(/\s*[|/]\s*/).filter(Boolean).slice(0, 3).map(x => { const f = full(x); if (!f) no.push(x); return f || x }); out.push({c, e: [0, 1, 2].map(i => e[i] || "")}) }
+  if (!out.length) return $("pmsg").textContent = "讀不到遺物。每行要像「綠｜詞條｜詞條」。";
+  s.rels = [...out.slice(0, 8), ...blank(Math.max(0, 5 - out.length))]; change(); $("pmsg").textContent = `填入 ${out.length} 顆。` + (no.length ? `認不出：${no.join("、")}` : "") };
+$("odd").onchange = e => { s.odd = e.target.checked; save(); ui() }; $("cpu").onchange = e => { s.cpu = e.target.checked; save(); ui() };
+$("run").onclick = () => { if (job) { job.stop = true; say("正在暫停…") } else start() };
+$("again").onclick = () => { s.done = 0; s.key = ""; start() };
+$("copy").onclick = async e => { const t = `種子 ${hex(s.hit.seed)}，位置 ${s.hit.pos}`; try { await navigator.clipboard.writeText(t); e.target.textContent = "已複製" } catch { e.target.textContent = t } };
+const boot = d => { try { const o = d || JSON.parse(localStorage.getItem(KEY) || "null"); if (o && Array.isArray(o.rels) && KIND[o.kind]) s = {...s, ...o} } catch {} draw(); if (s.done) say("上次還沒找完，按「繼續找」會接著找。") };
+const hot = window.claude?.hot; hot?.snapshot?.(() => s); hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}
+</script></body></html>

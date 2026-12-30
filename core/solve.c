@@ -36,6 +36,16 @@ static inline V rec(V a, V b, V c, V d) {
   V y  = vandq_u32(vshrq_n_u32(b, 11), vld1q_u32(m));
   return veorq_u32(veorq_u32(veorq_u32(a, x), veorq_u32(y, cr)), vshlq_n_u32(d, 18));
 }
+#elif defined(__wasm_simd128__)
+#include <wasm_simd128.h>
+typedef v128_t V;
+static inline V rec(V a, V b, V c, V d) {
+  const V o = wasm_i32x4_const_splat(0), m = wasm_i32x4_const(0xdfffffef, 0xddfecb7f, 0xbffaffff, 0xbffffff6);
+  V x = wasm_i8x16_shuffle(o, a, 15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30);   /* a << 8 bits (128) */
+  V cr = wasm_i8x16_shuffle(c, o, 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16);           /* c >> 8 bits (128) */
+  V y = wasm_v128_and(wasm_u32x4_shr(b, 11), m);
+  return wasm_v128_xor(wasm_v128_xor(wasm_v128_xor(a, x), wasm_v128_xor(y, cr)), wasm_i32x4_shl(d, 18));
+}
 #else
 #include <emmintrin.h>
 typedef __m128i V;

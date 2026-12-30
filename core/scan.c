@@ -151,12 +151,9 @@ static void *job(void *v) { (void)v;
   free(s); free(out); free(h); return 0; }
 #endif
 static int look(const DE *t, const char *s) { int hit = -1, n = 0; for (int i = 0; t[i].w; i++) { if (!strcmp(t[i].name, s)) return i; if (strstr(t[i].name, s)) { hit = i; n++; } } return n == 1 ? hit : n ? -2 : -1; }
-int main(int c, char **v) {
-  deep_init();
-  B(0,0,T310); B(0,1,T210); B(0,2,T110); B(1,0,T300); B(1,1,T200); B(1,2,T100);
-  K = -1; if (c == 7) for (int k = 0; k < 5; k++) if (!strcmp(v[1], KIND[k])) K = k;
-  if (K < 0) { puts("用法見檔案開頭"); return 1; }
-  setvbuf(stdout, 0, _IONBF, 0); FILE *f = fopen(v[2], "r"); if (!f) { puts("打不開檔案"); return 1; } char line[2048];
+/* 讀遺物清單，格式有問題就印原因、回傳 1 */
+static int read_relics(FILE *f) {
+  char line[2048];
   while (fgets(line, sizeof line, f) && NW < 10) {
     char *s = trim(line), *part[8]; int np = 0, col = -1; if (!strncmp(s, "\xef\xbb\xbf", 3)) s += 3;
     for (int k = 0; k < 4; k++) if (!strncmp(s, COL[k], 3)) col = k;
@@ -176,9 +173,23 @@ int main(int c, char **v) {
     NW++;
   }
   if (NW < 3) { puts("至少要 3 顆"); return 1; }
+  return 0;
+}
+static double prepare_all(void) {
   constraints(); double bits = 0;                              /* 線索夠不夠：太少會出現很多個假種子 */
   for (int i = 0; i < NC; i++) bits -= log2(C[i].p);
   for (int i = 0; i < NW; i++) bits += (W[i].n - 1) * 6;
+  return bits;
+}
+#ifndef SCAN_LIB
+int main(int c, char **v) {
+  deep_init();
+  B(0,0,T310); B(0,1,T210); B(0,2,T110); B(1,0,T300); B(1,1,T200); B(1,2,T100);
+  K = -1; if (c == 7) for (int k = 0; k < 5; k++) if (!strcmp(v[1], KIND[k])) K = k;
+  if (K < 0) { puts("用法見檔案開頭"); return 1; }
+  setvbuf(stdout, 0, _IONBF, 0); FILE *f = fopen(v[2], "r"); if (!f) { puts("打不開檔案"); return 1; }
+  if (read_relics(f)) return 1;
+  double bits = prepare_all();
   printf("BITS %.0f\n", bits);
   next_seed = strtoull(v[3], 0, 0) & ~4095ull; SB = strtoull(v[4], 0, 0); LO = strtoul(v[5], 0, 0); HI = strtoul(v[6], 0, 0);
   if (HI < LO) { puts("位置範圍不對"); return 1; }
@@ -186,3 +197,4 @@ int main(int c, char **v) {
   if (!nfound) puts("NONE");
   return 0;
 }
+#endif
