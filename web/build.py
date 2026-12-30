@@ -1,19 +1,71 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""把 core/ 的引擎編成 WebAssembly，和詞條清單一起寫進 web/engine.js。需要：pip install ziglang"""
-import base64, json, subprocess, sys
+"""產生網頁版 web/index.html 與 web/engine.js。需要：pip install ziglang
+畫面直接取自 ui.html，只把 api() 換成 web/api.js（在瀏覽器裡計算），所以改了 ui.html 或 core/ 之後重跑一次就好。"""
+import base64, json, re, subprocess, sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parent.parent
+WEB = Path(__file__).resolve().parent
+ROOT = WEB.parent
 sys.path.insert(0, str(ROOT))
 import cli, ocr
-out = ROOT / "work" / "web.wasm"
-out.parent.mkdir(exist_ok=True)
-subprocess.run([sys.executable, "-m", "ziglang", "cc", "-target", "wasm32-wasi", "-mcpu=generic+simd128", "-O3", "-w", "-mexec-model=reactor",
-                "-lwasi-emulated-signal", "-Wl,--strip-all", str(ROOT / "web/web.c"), "-o", str(out)], check=True)
+OUT = ROOT / "work" / "web"
+OUT.mkdir(parents=True, exist_ok=True)
+ZIG = [sys.executable, "-m", "ziglang", "cc", "-target", "wasm32-wasi", "-mcpu=generic+simd128", "-w", "-D_WASI_EMULATED_SIGNAL"]
+
+
+def cc(*a):
+    subprocess.run(ZIG + [str(x) for x in a], check=True)
+
+
+# 引擎：找種子用的（web.c），以及合成一個檔的命令列工具（tools.c）
+cc("-O3", "-mexec-model=reactor", "-lwasi-emulated-signal", "-Wl,--strip-all", WEB / "web.c", "-o", OUT / "scan.wasm")
+objs = []
+for name in ("solve", "find", "jar", "deep", "scan_deep"):
+    tool = {"scan_deep": "locate"}.get(name, name) + "_tool"
+    cc("-O2", "-Dfopen=web_open", "-Dsolve_main=solve_main_" + name, "-include", WEB / "open.h", ("-Dmain=" if name == "solve" else "-DTOOL=") + tool,
+       "-c", ROOT / "core" / (name + ".c"), "-o", OUT / (name + ".o"))
+    objs.append(OUT / (name + ".o"))
+cc("-O2", WEB / "tools.c", *objs, "-lwasi-emulated-signal", "-Wl,--strip-all", "-o", OUT / "tools.wasm")
 w = cli.word_lists()
-deep = list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"]))
-data = {"normal": w["普通"], "deep": deep, "strong": w["深夜強詞條"], "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()},
-        "wasm": base64.b64encode(out.read_bytes()).decode()}
-(ROOT / "web/engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/web.c，GPL-3.0-only */\nconst ENGINE = " +
-                                    json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
-print("web/engine.js", (ROOT / "web/engine.js").stat().st_size)
+b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
+data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"],
+        "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "wasm": b64("scan.wasm"), "tools": b64("tools.wasm")}
+(WEB / "engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/，GPL-3.0-only */\nconst ENGINE = " + json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
+
+# 畫面
+page = (ROOT / "ui.html").read_text("utf-8")
+
+
+def swap(a, b):
+    global page
+    assert page.count(a) == 1, ("ui.html 改過了，請更新 build.py", a, page.count(a))
+    page = page.replace(a, b)
+
+
+dark = re.search(r"@media \(prefers-color-scheme:dark\)\{:root\{(.*?)\}\}\n", page, re.S)[1]
+swap('<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Nightcast｜黑夜君臨遺物預測</title>',
+     '<html lang="zh-Hant"><head><meta charset="utf-8"><title>Nightcast</title>\n'
+     '<meta name="claude:search" content="Nightcast，《艾爾登法環 黑夜君臨》遺物預測工具。輸入在小壺或收藏家連續買到的原石，在瀏覽器裡找出隨機種子與位置，挑選想要的普通或深夜遺物，再照步驟跑路線買到它。卡片式介面，分成找種子、選遺物、跑路線三步。Elden Ring Nightreign relic seed finder and route planner.">\n'
+     '<meta name="viewport" content="width=device-width,initial-scale=1">\n<!-- 由 web/build.py 從 ui.html 產生，請不要直接改這個檔。SPDX-License-Identifier: GPL-3.0-only -->')
+swap('<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="data:,">', "")
+swap("@media (prefers-color-scheme:dark){:root{--bg", "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg")
+swap("@media (prefers-color-scheme:dark){.tag.deep{border-color:#b79bf5;color:#b79bf5}}", ".tag.deep{border-color:light-dark(#8a63d2,#b79bf5);color:light-dark(#8a63d2,#b79bf5)}")
+swap("</style>\n<header>", ":root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;" + dark.strip() + "}\n"
+     "a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;height:150px;display:block;margin:6px 0 8px}\n"
+     ".steps span{white-space:nowrap}\n</style></head><body>\n<header>")
+swap('  <div class="row" id="photorow"', (WEB / "extra.html").read_text("utf-8") + '  <div class="row" id="photorow"')
+swap('<div class="card"><h2>使用者</h2>', '<div class="card" hidden><h2>使用者</h2>')
+swap('<div class="card" id="quitcard">', '<div class="card"><h2>運算方式</h2><label><input type="checkbox" id="cpu"> 不用顯示卡，只用處理器</label><p class="mut small" style="margin:6px 0 0">平常不用勾，會自動選比較快的。下次按「開始找種子」時生效。</p></div>\n'
+     ' <div class="card"><h2>關於</h2><p class="mut small" style="margin:0">Nightcast 網頁版。全部在你的瀏覽器裡計算，不上傳，也不讀寫遊戲；清單和進度只存在這個瀏覽器。原始碼：<a href="https://github.com/chu0406/nightreign-relic">GitHub</a>，GPL-3.0。想法受 Smillick 的 <a href="https://github.com/Smiunion/Omnitreign">Omnitreign</a> 啟發，發布前已取得他的同意；詞條資料來自 <a href="https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator">ip1259</a>。玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 無關。</p></div>\n <div class="card" id="quitcard">')
+i, j = page.index("async function api(path,body={}){"), page.index("/* 確認視窗")
+page = page[:i] + "const api=(path,body={})=>WEB.api(path,body);\n" + page[j:]
+swap('const onPhone=!["127.0.0.1","localhost"].includes(location.hostname);', "const onPhone=true;   // 網頁版沒有「連接手機」和「結束程式」")
+swap('show(onPhone||!SES.seed?"seed"', 'show(!SES.seed?"seed"')
+swap("找到種子了${", "找到種子了：${s.seed}${")
+i = page.rindex("(async()=>{for(const s of document")
+page = page[:i] + (WEB / "extra.js").read_text("utf-8") + page[i:]
+i = page.index("<script>\nconst $=")
+page = page[:i] + '<script src="engine.js"></script>\n<script src="api.js"></script>\n' + page[i:].rstrip() + "\n</body></html>\n"
+(WEB / "index.html").write_text(page, "utf-8")
+for n in ("index.html", "engine.js", "api.js"):
+    print("web/" + n, (WEB / n).stat().st_size)

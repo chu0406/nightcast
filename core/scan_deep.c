@@ -70,6 +70,9 @@ static void *job(void *v) { (void)v;
     } }
   free(a); free(h); return 0; }
 #endif
+#ifdef TOOL                       /* 網頁版把各個工具合成一個檔，main 改用別的名字（web/build.py） */
+#define main TOOL
+#endif
 int main(int c, char **v) {
   deep_init();
   if (c != 6) { puts("用法見檔案開頭"); return 1; }
@@ -87,7 +90,7 @@ int main(int c, char **v) {
     if (w->nc && w->nc != w->ns) { puts("負面效果數量和強詞條數量不同，請核對"); return 1; }
     NW++; }
   if (!strcmp(v[2], "locate")) { uint32_t lo = strtoul(v[4], 0, 0), hi = strtoul(v[5], 0, 0); if (!NW) { puts("沒有遺物"); return 1; }
-    uint32_t *a = stream(strtoul(v[3], 0, 0), hi + 9 * NW + 16); int n = 0; for (uint32_t o = lo; o <= hi && n < 20; o++) for (int bd = 0; bd < 2; bd++) { BOARD = bd; int len = all(a + o); if (len) { printf("AT %s %u %u\n", bd ? "board" : "jar", o, o + len); n++; break; } }
+    uint32_t *a = stream(strtoul(v[3], 0, 0), hi + 9 * NW + 16); int n = 0; for (uint32_t o = lo; o <= hi && n < 20; o++) for (int bd = 0; bd < 2; bd++) { BOARD = bd; int len = all(a + o); if (len) { printf("AT %s %u %u\n", bd ? "board" : "jar", o, o + len); n++; } }   /* 兩邊都可能出同一顆，都要列 */
     return 0; }
   if (NW < 3) { puts("至少要 3 顆"); return 1; }
   static const int WS[] = {0,100,600,1000}, W1[] = {0,100,200}, W2[] = {0,300,800,1000}, W3[] = {0,400,700,900,1000}; const Want *w = &W[0];

@@ -59,9 +59,10 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 .exp .row{align-items:baseline;padding:5px 0;flex-wrap:nowrap}.fix{border-top:1px solid var(--line);margin-top:22px;padding-top:16px}
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
 #qr svg{background:#fff;padding:10px;border-radius:8px;width:220px;height:220px}
-@media (max-width:860px){.wrap{padding:0 14px}.two,.route{grid-template-columns:1fr}.steps button span{display:none}.steps .on span{display:inline}
+@media (max-width:860px){.wrap{padding:0 14px}.two,.route{grid-template-columns:1fr}.route .list{order:2}.steps button span{display:none}.steps .on span{display:inline}
  .relic{grid-template-columns:24px 1fr auto}.relic .aff,.relic img,.relic .err{grid-column:2/-1}.relic .aff{order:3}.relic img{order:2}.relic .err{order:1}.hit{grid-template-columns:22px 1fr}.hit>:nth-child(n+3){grid-column:2}
  .now{padding:18px}.now h1{font-size:24px}button.big{width:100%}.aff>input{font-size:16px}}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:20px 22px;max-width:min(440px,90vw)}dialog::backdrop{background:#0008}
 </style>
 <header><div class="wrap">
  <div class="bar"><div class="steps">
@@ -119,6 +120,9 @@ async function api(path,body={}){
   const r=await fetch("/api/"+path,{method:"POST",headers:{"X-Token":TOKEN},body:JSON.stringify({user:ME,...body})});
   if(r.status===403){location.reload();throw new Error("程式重新啟動過，正在重新載入")}
   const j=await r.json();if(!r.ok)throw new Error(j.error||"程式沒有回應");return j}
+/* 確認視窗：有些環境不能用瀏覽器內建的 confirm */
+const ask=text=>new Promise(ok=>{const d=el("dialog"),end=v=>{d.close();d.remove();ok(v)};d.append(el("p",{textContent:text,style:"white-space:pre-line;margin:0 0 16px"}),el("div",{className:"row",style:"justify-content:flex-end"},el("button",{textContent:"取消",onclick:()=>end(false)}),el("button",{className:"go",textContent:"確定",onclick:()=>end(true)})));
+  d.oncancel=e=>{e.preventDefault();end(false)};document.body.append(d);d.showModal();d.querySelector(".go").focus()});
 function say(text,info){const m=$("#msg");m.hidden=!text;m.textContent=text||"";m.className=info?"info":""}
 const act=fn=>async(...a)=>{say("");try{await fn(...a)}catch(e){say(e.message);$("#msg").scrollIntoView({block:"center"})}};
 const num=n=>n.toLocaleString(),source=()=>$("#src input:checked")?.value,kindOf=s=>s.includes("深夜")?"深夜":"普通",listOf=k=>k==="深夜"?D.deep:D.names;
@@ -187,8 +191,8 @@ $("#photos").onchange=act(async e=>{const files=[...e.target.files];e.target.val
   await inLine(()=>{if(SCANNED)R.fill([]);SCANNED=false;return readPhotos(files,source,async r=>{R.fill([...R.read(),r],5);await saveDraft(true)},$("#pstat"))});
   const all=R.read(),n=all.reduce((s,r)=>s+r.doubt.filter(Boolean).length,0);$("#pstat").textContent=`共 ${all.length} 顆，再拍會接在後面。${n?`黃框 ${n} 個沒把握，請核對`:"再看一眼順序就好"}`});
 $("#scan").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`至少要 ${NEED()} 顆，而且要一次買完`);
-  if(source()==="小壺普通"&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!confirm("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
-  if(doubts&&!confirm(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
+  if(source()==="小壺普通"&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!await ask("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
+  if(doubts&&!await ask(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
   await saveDraft(true);await api("scan/start",{source:source(),relics,odd:$("#odd").checked,stock:$("#stock").value});await tick()});
 $("#stop").onclick=act(async()=>{await api("scan/stop");await tick()});
 const hm=s=>s==null?"估算時間中":s<60?"不到 1 分鐘":s>3600?`約 ${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分`:`約 ${Math.round(s/60)} 分鐘`;
@@ -198,10 +202,10 @@ async function tick(){const s=state=await api("state"),mine=s.user===ME,on=s.sta
   $("#scan").hidden=on;$("#stop").hidden=!on;$("#prog").hidden=!on;if(on)$("#prog").value=s.percent||0;
   $("#scan").textContent=s.status==="paused"?"繼續找種子":"開始找種子";
   $("#status").textContent=who+({idle:"",building:"準備中，第一次要幾秒…",running:`正在找：${s.phase} ${s.percent}%，這一段最多再${hm(s.eta)}`,paused:"已暫停，再按會接續",
-    found:`找到了：${s.seed}`,notfound:"全部找完都沒有。請核對顏色、詞條、順序，還有是在哪裡買的",error:"發生錯誤："+s.message}[s.status]||"");
+    found:`找到了：${s.seed}${s.note||""}`,notfound:"全部找完都沒有。請核對顏色、詞條、順序，還有是在哪裡買的",error:"發生錯誤："+s.message}[s.status]||"");
   drawCtx();
   if(s.status==="found"&&mine){const k=s.seed+s.first+s.time;if(LASTFOUND!==null&&LASTFOUND!==k){SES=await api("session");const d=await api("init");D.history=d.history;D.start=d.start;drawHist();note();HITS=null;PICK.clear();SCANNED=true;
-      say(`找到種子了${s.many?"，但有兩個以上的候選，請再多抽幾顆確認":""}。關掉抽獎結果後不要做其他事。`,!s.many);show("pick")}
+      say(`找到種子了${s.many?"，但有兩個以上的候選，請再多抽幾顆確認":""}。關掉抽獎結果後不要做其他事。${s.note||""}`,!s.many);show("pick");drawCtx()}
     if(LASTFOUND===null&&s.scanned===s.draft)SCANNED=true;LASTFOUND=k}else if(LASTFOUND===null)LASTFOUND=""}
 async function poll(){try{await tick()}catch{$("#status").textContent="和程式失去連線，請重新整理或重開程式"}setTimeout(poll,1500)}
 
@@ -211,7 +215,7 @@ function drawCtx(){const c=$("#ctx");if(editing)return;const scan=state.status==
   if(state.user===ME&&(state.status==="running"||state.status==="building")){c.replaceChildren(el("div",{className:"row"},el("span",{textContent:`正在找新種子${state.percent==null?"":` ${state.percent}%`}，找到後會自動換上`}),SES.seed?el("span",{className:"mut",textContent:`上一個：${SES.seed}`}):null));return}
   if(!SES.seed){c.replaceChildren(el("div",{className:"row"},el("span",{className:"mut",textContent:"還沒有種子"}),el("button",{className:"link",textContent:"我已經知道種子",onclick:editCtx}),scan));return}
   c.replaceChildren(el("div",{className:"row"},el("span",{},"種子 ",el("code",{textContent:SES.seed})),el("span",{},"位置 ",el("code",{textContent:num(SES.pos)})),el("span",{className:"mut",textContent:SES.in_jar?"停在小壺商品列表":"停在收藏家看板"}),el("button",{className:"link",textContent:"修改",onclick:editCtx}),el("button",{className:"link",textContent:"換新種子",onclick:newSeed}),scan))}
-const newSeed=act(async()=>{const r=SES.route,mid=r&&SES.at<r.steps.length;if(!confirm((mid?"目前的路線還沒跑完。":"")+"要清掉目前的種子、位置、路線和輸入的遺物，重新開始嗎？\n想要的清單和紀錄會保留。"))return;
+const newSeed=act(async()=>{const r=SES.route,mid=r&&SES.at<r.steps.length;if(!await ask((mid?"目前的路線還沒跑完。":"")+"要清掉目前的種子、位置、路線和輸入的遺物，重新開始嗎？\n想要的清單和紀錄會保留。"))return;
   await setSes({});FIX=false;R.fill([],5);$("#odd").checked=false;$("#pstat").textContent="";await saveDraft(true);note();drawHits();drawWish();show("seed")});
 function editCtx(){editing=true;const a=el("input",{type:"text",value:SES.seed||"",placeholder:"0x1234ABCD"}),b=el("input",{type:"number",value:SES.pos??""}),w=el("select",{},el("option",{value:"1",textContent:"停在小壺商品列表"}),el("option",{value:"",textContent:"停在收藏家看板"}));w.value=SES.in_jar===false?"":"1";
   $("#ctx").replaceChildren(el("div",{className:"row"},"種子",a,"位置",b,w,el("button",{className:"go",textContent:"套用",onclick:act(async()=>{if(!/^(0x)?[0-9a-f]{1,8}$/i.test(a.value.trim())||b.value==="")throw new Error("種子要像 0x1234ABCD，位置要填數字");
@@ -268,7 +272,7 @@ function hitRow(r){const want=new Set(r.goals.flatMap(g=>HITS.live[g]?.slots.fla
     el("div",{},el("div",{textContent:r.sigil?r.sigil+" 王證":num(r.murk)+" 暗痕"}),el("span",{className:"mut small",textContent:(r.sigil?"收藏家":"小壺")+(r.kind==="舊"?"，至 1.02":"")})));return d}
 function drawPick(){$("#pickbar").hidden=$("#pick").hidden||!PICK.size;$("#picked").textContent=`已選 ${PICK.size} 顆`;$("#plan").textContent=PICK.size>1?"排路線（由近到遠一次拿）":"排路線"}
 $("#unpick").onclick=()=>{PICK.clear();drawHits()};
-$("#plan").onclick=act(async()=>{if(SES.route&&SES.at>0&&SES.at<SES.route.steps.length&&!confirm("目前的路線還沒跑完，要換成新的嗎？"))return;await plan([...PICK])});
+$("#plan").onclick=act(async()=>{if(SES.route&&SES.at>0&&SES.at<SES.route.steps.length&&!await ask("目前的路線還沒跑完，要換成新的嗎？"))return;await plan([...PICK])});
 async function plan(codes){const r=await api("route",{seed:SES.seed,pos:SES.pos,in_jar:!!SES.in_jar,codes});r.in_jar=!!SES.in_jar;await setSes({...SES,route:r,at:0},true);PICK.clear();FIX=false;drawHits();show("run")}
 
 /* ---------- 3 跑路線：一次只看一步 ---------- */
@@ -281,12 +285,12 @@ function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:
   if(s.type==="loop")return [h("跑 ",b(num(s.n)+" 輪")),p(`從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 ${num(s.n)} 次。`),p("最後手動按一下 R1，回到第 1 頁。"),p("按鍵精靈只要設長按 R1 的次數，最後那一下自己按，不能漏。")];
   if(s.type==="jar")return s.again?[h("離開小壺再打開，共 ",b(s.n+" 次")),p("只打開商品列表，不要買東西。最後一次停在商品列表。")]:[h("離開看板，打開小壺 ",b(s.n+" 次")),p(s.n>1?"每次打開商品列表就離開，不要買東西。最後一次停在商品列表。":"停在商品列表。")];
   const shop=SRC.find(x=>x[0]===s.source),what=shop[1].split("・")[1];
-  return [h(s.final?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0]}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`)]}
+  return [h(s.final?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`)]}
 function drawRun(){const box=$("#run"),r=SES.route;
   if(!r){box.replaceChildren(el("div",{className:"card"},el("p",{className:"mut",textContent:"還沒有路線。到「選遺物」勾選想拿的，再按「排路線」。"}),el("button",{className:"go",textContent:"去選遺物",onclick:()=>show("pick")})));return}
   const at=SES.at||0,s=r.steps[at],list=el("div",{className:"card list",style:"padding:10px"});let g=-1;
   r.steps.forEach((x,i)=>{if(x.goal!==g){g=x.goal;list.append(el("div",{className:"g",textContent:r.goals.length>1?`第 ${g+1} 顆：${goalName(r.goals[g].text)}`:`目標：${goalName(r.goals[g].text)}`}))}
-    list.append(el("button",{className:i===at?"on":i<at?"done":"",onclick:()=>{if(i<at||confirm("要直接跳到這一步嗎？中間的步驟都做完了才可以。"))go(i)}},el("i",{textContent:i<at?"✓":i===at?"▸":""}),el("span",{textContent:brief(x)})))});
+    list.append(el("button",{className:i===at?"on":i<at?"done":"",onclick:async()=>{if(i<at||await ask("要直接跳到這一步嗎？中間的步驟都做完了才可以。"))go(i)}},el("i",{textContent:i<at?"✓":i===at?"▸":""}),el("span",{textContent:brief(x)})))});
   const card=el("div",{className:"card now"});
   if(!s){card.append(el("h1",{textContent:r.goals.length>1?"全部拿到了":"拿到了"}),el("p",{textContent:"關掉抽獎結果後，位置已經更新。可以用同一個種子繼續找，或重開遊戲換種子。"}),el("div",{className:"row"},el("button",{className:"go big",textContent:"用這個種子繼續找",onclick:()=>{HITS=null;show("pick")}}),el("button",{textContent:"換新種子",onclick:newSeed})))}
   else{const buy=s.type==="buy";card.append(...[el("div",{className:"mut",textContent:`第 ${at+1} 步，共 ${r.steps.length} 步`}),...stepCard(s),

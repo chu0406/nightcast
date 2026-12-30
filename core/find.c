@@ -17,6 +17,9 @@ static int covers(const Goal *w, const int *n, int k) {        /* 每一格都�
   }
   return 1;
 }
+#ifdef TOOL                       /* 網頁版把各個工具合成一個檔，main 改用別的名字（web/build.py） */
+#define main TOOL
+#endif
 int main(int argc, char **argv) {
   B(0,0,T310); B(0,1,T210); B(0,2,T110); B(1,0,T300); B(1,1,T200); B(1,2,T100);
   if (argc != 5) { puts("用法：find 種子 起始位置 個數 目標.txt"); return 1; }

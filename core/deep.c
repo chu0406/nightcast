@@ -41,6 +41,9 @@ static void show(const char *tag, uint32_t o, const Deep *d) {
 /* 寫的是完整詞條名稱就只比對那一條，否則才用「包含這幾個字」比對 */
 static int exact(const DE *t, const char *s) { for (int i = 0; t[i].w; i++) if (!strcmp(t[i].name, s)) return 1; return 0; }
 static int match(const char *name, const char *s, int ex) { return ex ? !strcmp(name, s) : !!strstr(name, s); }
+#ifdef TOOL                       /* 網頁版把各個工具合成一個檔，main 改用別的名字（web/build.py） */
+#define main TOOL
+#endif
 int main(int argc, char **argv) {
   deep_init();
   if (argc == 6 && !strcmp(argv[1], "dump")) {

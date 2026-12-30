@@ -7,6 +7,9 @@
 #include "solve.c"
 #undef main
 #include "jar.h"
+#ifdef TOOL                       /* 網頁版把各個工具合成一個檔，main 改用別的名字（web/build.py） */
+#define main TOOL
+#endif
 int main(int argc, char **argv) {
   static const char *SH[3] = {"水晶", "巢狀", "樹枝"}, *SZ[4] = {"", "小", "中", "大"};
   B(0,0,T310); B(0,1,T210); B(0,2,T110); B(1,0,T300); B(1,1,T200); B(1,2,T100);
