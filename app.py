@@ -141,7 +141,7 @@ def load_wish():
     for t in deep:
         colors = [] if len(t["colors"]) == 4 else t["colors"]
         goals.append({"kind": "深夜", "slots": [[a] for a in t["affixes"]], "colors": colors, "bad": [b for b in t["bad"] if b not in common]})
-    return {"bad": common, "goals": goals}
+    return {"bad": common, "goals": goals} if goals else None      # 第一次使用：畫面會放一個範例
 
 
 def save_wish(w):
@@ -181,7 +181,8 @@ def add_user(name):
     if name in users():
         raise ValueError("已經有這個名字")
     CTX.user = name
-    write_json(WISH, wish)
+    if wish:
+        write_json(WISH, wish)
     return {"name": name}
 
 

@@ -94,7 +94,9 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
   <details id="commonbox"><summary>共用：不要的負面效果（<span id="commonn"></span>）</summary><p class="mut small" style="margin:6px 0">套用到所有深夜目標，出現任何一個就不列出來。</p><div id="common" class="bads"></div></details>
   <button class="link small" id="merge" hidden></button>
   <div class="row" style="margin:12px 0"><button id="addn">＋ 普通</button><button id="addd">＋ 深夜</button><span class="mut small" id="saved"></span></div>
-  <div id="goals"></div></div>
+  <div id="goals"></div>
+  <div class="row" style="border-top:1px solid var(--line);padding-top:12px;margin-top:6px"><button id="wsave">存成 .txt</button><button id="wload">載入 .txt</button><input type="file" id="wfile" accept=".txt,text/plain" hidden><span class="mut small" id="wmsg"></span></div>
+  <p class="mut small" style="margin:6px 0 0">清單會自動存在這個瀏覽器，重開也還在。換裝置、清除瀏覽資料之前，先存成檔案。</p></div>
  <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">這個種子有什麼 <span class="mut" id="total"></span></h2>
    <label class="mut small">往後找 <select id="far"><option value="1000000">約 1,770 輪</option><option value="2000000">約 3,550 輪</option><option value="5000000">約 8,870 輪</option></select></label></div>
   <div class="row" id="filters" style="margin-bottom:10px"></div><div id="hits"></div></div>
@@ -132,7 +134,7 @@ const num=n=>n.toLocaleString(),source=()=>$("#src input:checked")?.value,kindOf
 const PLAIN={},plain=x=>PLAIN[x]??=D.alias.reduce((s,[a,b])=>s.replace(new RegExp(a,"g"),b),[...x.normalize("NFKC").toUpperCase().replace(/ ?※.*$/,"").replace(/[\s,，。、+「」『』“”"【】()（）]/g,"")].map(c=>D.fold[c]||c).join(""));   // 搜尋時忽略標點、加號、全半形與簡繁
 const short=x=>x.replace(/ ※僅限能使用的武器類別/,"");let SAY=x=>x;   // 網頁版切到簡體時，SAY 會換成轉換函式
 function show(tab){for(const s of document.querySelectorAll("section"))s.hidden=s.id!==tab;for(const b of document.querySelectorAll("[data-tab]"))b.classList.toggle("on",b.dataset.tab===tab);
-  $("#pickbar").hidden=tab!=="pick"||!PICK.size;if(tab==="pick"&&SES.seed&&!HITS)find();if(tab==="run")drawRun();scrollTo(0,0)}
+  $("#pickbar").hidden=tab!=="pick"||!PICK.size;if(tab==="pick"&&!HITS)SES.seed?find():drawHits();if(tab==="run")drawRun();scrollTo(0,0)}
 for(const b of document.querySelectorAll("[data-tab]"))b.onclick=()=>{say("");show(b.dataset.tab)};
 
 /* ---------- 詞條欄位：平常完整顯示，點一下變成可搜尋的輸入框 ---------- */
@@ -233,7 +235,38 @@ function badList(on,changed){return D.curses.map(b=>el("label",{},el("input",{ty
 function drawWish(){$("#commonn").textContent=WISH.bad.length;$("#common").replaceChildren(...badList(WISH.bad,(b,on)=>{WISH.bad=on?[...WISH.bad,b]:WISH.bad.filter(x=>x!==b);$("#commonn").textContent=WISH.bad.length;saveWish()}));
   const all=new Set([...WISH.bad,...WISH.goals.flatMap(g=>g.bad)]);$("#merge").hidden=!WISH.goals.some(g=>g.bad.length);$("#merge").textContent=`把各目標自己勾的也併進共用（共 ${all.size} 個）`;
   $("#merge").onclick=()=>{WISH.bad=D.curses.filter(b=>all.has(b));for(const g of WISH.goals)g.bad=[];drawWish();saveWish()};
-  $("#goals").replaceChildren(...WISH.goals.map(goalRow),...(WISH.goals.length?[]:[el("p",{className:"mut",textContent:"還沒有目標。按上面的「＋ 普通」或「＋ 深夜」新增。"})]))}
+  $("#goals").replaceChildren(...WISH.goals.map(goalRow),...(WISH.goals.length?[]:[el("p",{className:"mut",textContent:"還沒有目標。按上面的「＋ 普通」或「＋ 深夜」新增。"}),el("button",{className:"link",textContent:"加入一個範例",onclick:()=>{WISH.goals=[example()];OPEN=-1;drawWish();saveWish()}})]),
+    ...(isExample()?[el("p",{className:"mut small",textContent:"這是範例，要同時有三條詞條：打倒黑夜入侵者加攻擊力、武器附加凍傷、戰技改成血刃。三條都中很少見，想容易一點就刪掉一條。點開可以修改或刪除。"})]:[]))}
+/* 範例，第一次使用時放一個 */
+const example=()=>({kind:"普通",slots:[["每次打倒黑夜入侵者，能提升攻擊力"],["出擊時的武器，附加異常狀態凍傷"],["出擊時，武器戰技改為「血刃」 ※僅限能使用的武器類別"]],colors:[],bad:[]});
+const isExample=()=>WISH.goals.length===1&&goalKey(WISH.goals[0])===goalKey(example());
+
+/* 存成檔案、從檔案載入：格式和指令版的 目標.txt 一樣，可以直接給 cli.py 用 */
+const COMMON="共用不要",whole=(list,t)=>{const q=plain(t);if(!q)return null;const e=list.find(n=>plain(n)===q);if(e)return e;const m=list.filter(n=>plain(n).includes(q));return m.length===1?m[0]:null};
+function wishText(){const live=WISH.goals.filter(g=>g.slots.some(s=>s.length)),bads=l=>D.curses.filter(b=>l.includes(b)).join(", ");
+  return SAY(["# Nightcast 想要的遺物。一行一個目標，可以自己改：種類 | 顏色 | 詞條 | 詞條 | 詞條","# 「目標」是普通遺物，「深夜」是深夜遺物；同一格用「 或 」隔開代表都可以；顏色不限寫「任意」",...(WISH.bad.length?[`# ${COMMON}: ${bads(WISH.bad)}`]:[]),
+    ...live.map(g=>{const no=g.kind==="深夜"?bads([...WISH.bad,...g.bad]):"";return [g.kind==="深夜"?"深夜":"目標",g.colors.join("")||"任意",...g.slots.filter(s=>s.length).map(s=>s.map(short).join(" 或 ")),...(no?["不要: "+no]:[])].join(" | ")})].join("\n")+"\n")}
+function readWish(text){const goals=[],no=[],C={红:"紅",蓝:"藍",黄:"黃",绿:"綠"};let common=[];
+  const bads=t=>t.split(/[,;；]/).filter(x=>x.trim()).map(x=>{const f=whole(D.curses,x);if(!f)no.push(x.trim());return f}).filter(Boolean);
+  for(let l of text.replace(/^\uFEFF/,"").split(/\r?\n/)){l=l.trim().replaceAll("｜","|");const c=l.match(/^#\s*共用不要\s*[:：](.*)$/);if(c){common=bads(c[1]);continue}
+    if(!l||l[0]==="#")continue;const p=l.split("|").map(x=>x.trim()),kind={目標:"普通",目标:"普通",普通:"普通",深夜:"深夜"}[p[0]];if(!kind||p.length<3){no.push(l.slice(0,30));continue}
+    const g={kind,slots:[],colors:[...new Set([...p[1]].map(x=>C[x]||x).filter(x=>COLORS.includes(x)))],bad:[]};let ok=true;
+    if(!g.colors.length&&p[1]!=="任意"){no.push(p[1]||l.slice(0,30));continue}
+    for(const x of p.slice(2)){if(/^不要/.test(x)){if(kind==="深夜")g.bad=bads(x.replace(/^不要\s*[:：]?/,""));continue}if(!x)continue;
+      const s=x.split(/ 或 | \/ /).map(t=>{const f=whole(listOf(kind),t);if(!f){no.push(t);ok=false}return f});if(ok)g.slots.push([...new Set(s)].sort())}
+    if(ok&&g.slots.length&&g.slots.length<=3)goals.push(g);else if(ok)no.push(l.slice(0,30))}
+  for(const g of goals)g.bad=g.bad.filter(b=>!common.includes(b));return {goals,common,no}}
+$("#wsave").onclick=act(()=>{if(!WISH.goals.some(g=>g.slots.some(s=>s.length)))throw new Error("清單是空的，先新增想要的遺物");
+  const a=el("a",{href:URL.createObjectURL(new Blob([wishText()],{type:"text/plain;charset=utf-8"})),download:SAY("Nightcast目標.txt")});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);$("#wmsg").textContent=""});
+$("#wload").onclick=()=>$("#wfile").click();
+$("#wfile").onchange=act(async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;if(f.size>200000)throw new Error("這個檔案太大，不像目標清單");
+  const r=readWish(await f.text());if(!r.goals.length)throw new Error("讀不到目標。"+(r.no.length?"認不出："+r.no.slice(0,5).join("、"):"要選之前存成的 .txt"));
+  /* 接在現有清單後面，重複的略過；原本是空的或只有範例，就直接換成檔案的 */
+  const old=isExample()?[]:WISH.goals.filter(g=>g.slots.some(s=>s.length)),key=g=>JSON.stringify([g.kind,g.slots.filter(s=>s.length),[...g.colors].sort()]),have=new Set(old.map(key));
+  if(!old.length)WISH.bad=r.common;const add=r.goals.filter(g=>!have.has(key(g))&&have.add(key(g)));
+  if(old.length)for(const g of add)if(g.kind==="深夜")g.bad=D.curses.filter(b=>!WISH.bad.includes(b)&&(g.bad.includes(b)||r.common.includes(b)));
+  const all=[...old,...add];WISH.goals=all.slice(0,60);OPEN=-1;FILTER.goal=null;drawWish();saveWish();
+  $("#wmsg").textContent=`載入 ${add.length} 個`+(r.goals.length>add.length?`，${r.goals.length-add.length} 個重複略過`:"")+(all.length>60?"，超過 60 個的沒有放進來":"")+(r.no.length?`。認不出：${r.no.slice(0,5).join("、")}`:"")});
 const goalKey=g=>JSON.stringify([g.kind,g.slots,g.colors]);
 function nearOf(g){if(!HITS)return "";const i=HITS.keys.indexOf(goalKey(g));const x=HITS.goals[i];return x?x.near==null?"沒有":num(x.near)+" 輪":""}
 function goalRow(g,i){const open=OPEN===i,d=el("div",{className:"goal"+(FILTER.goal===i?" sel":"")});
@@ -258,7 +291,7 @@ async function find(){const me=++findNo;if(!SES.seed)return drawHits();if(!WISH.
   catch(e){if(me===findNo){$("#total").textContent="";say(e.message)}}}
 $("#far").onchange=()=>find();
 function drawHits(){const box=$("#hits"),f=$("#filters");drawPick();f.replaceChildren();
-  if(!SES.seed){$("#total").textContent="";box.replaceChildren(el("p",{className:"mut",textContent:"先找到種子，這裡就會列出普通和深夜的目標。左邊的清單可以先準備好。"}));return}
+  if(!SES.seed){$("#total").textContent="";box.replaceChildren(el("p",{className:"mut",textContent:"先找到種子，這裡就會列出普通和深夜的目標。想要的清單可以先準備好。"}));return}
   if(!HITS){box.replaceChildren(el("p",{className:"mut",textContent:"左邊加上想要的遺物，就會開始找。"}));return}
   const chip=(t,on,fn)=>el("button",{className:"chip"+(on?" on":""),textContent:t,onclick:()=>{fn();drawHits()}});
   f.append(...["","普通","深夜"].map(k=>chip(k||"全部",FILTER.kind===k,()=>FILTER.kind=k)),chip("不花王證",FILTER.free,()=>FILTER.free=!FILTER.free));
@@ -330,7 +363,7 @@ $("#phone").onclick=act(async()=>showPhone(await api("phone/start")));
 if(onPhone){$("#phonecard").hidden=$("#quitcard").hidden=true}else document.head.append(el("script",{src:"/qrcode.js"}));
 
 (async()=>{for(const s of document.querySelectorAll("section"))s.hidden=true;let d;try{d=await api("init")}catch(e){if(ME==="我")return say(e.message);ME="我";d=await api("init")}
-  D=d;WISH=d.wish;SES=d.session||{};$("#user").replaceChildren(...d.users.map(u=>el("option",{textContent:u,value:u})));$("#user").value=ME;$("#flip").value=d.flip;$("#jar").value=d.jar;$("#photorow").hidden=!d.ocr;
+  D=d;WISH=d.wish||{bad:[],goals:[example()]};if(!d.wish)await api("wish/save",{wish:WISH});SES=d.session||{};$("#user").replaceChildren(...d.users.map(u=>el("option",{textContent:u,value:u})));$("#user").value=ME;$("#flip").value=d.flip;$("#jar").value=d.jar;$("#photorow").hidden=!d.ocr;
   let last;try{last=localStorage.src}catch{}drawSrc(d.draft.source||last||"小壺普通");DRAFT=d.draft.id;R.fill(d.draft.relics,5);drawWish();drawHist();drawCtx();
   srcSmall(true);
   show(onPhone||!SES.seed?"seed":SES.route&&SES.at<SES.route.steps.length?"run":"pick");poll()})();
