@@ -392,7 +392,7 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=15, in_jar=False):
         elif s[0] == "loop":
             loops += s[1]
             at += s[1] * murk.LOOP * flip
-            steps.append({"type": "loop", "n": s[1], "do": "跑 %d 輪（一輪＝長按 R1 到第 4 頁，再按一下 R1 回到第 1 頁）" % s[1]})
+            steps.append({"type": "loop", "n": s[1], "do": "跑 %d 輪：從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 %d 次；最後手動按一下 R1，回到第 1 頁" % (s[1], s[1])})
         elif s[0] == "jar":
             opens += s[1]
             at += s[1] * jar

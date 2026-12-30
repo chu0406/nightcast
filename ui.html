@@ -278,7 +278,7 @@ function relicText(t){const m=t.match(/^([紅藍黃綠])(?:，(.)，(..)：|｜)
   return [el("span",{className:"dot c"+m[1]}),el("div",{},m[2]?el("div",{className:"mut small",textContent:`${m[1]}・${m[2]}・${m[3]}`}):el("div",{className:"mut small",textContent:m[1]+"・大"}),...parts.map(p=>el("div",{textContent:p})))]}
 function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:t}),p=t=>el("p",{textContent:t});
   if(s.type==="board")return [h("離開小壺，打開",b("收藏家看板")),p("停在第 1 頁，先不要翻頁。")];
-  if(s.type==="loop")return [h("跑 ",b(num(s.n)+" 輪")),p("一輪＝長按 R1 到第 4 頁，再按一下 R1 回到第 1 頁。跑完要停在第 1 頁。")];
+  if(s.type==="loop")return [h("跑 ",b(num(s.n)+" 輪")),p(`從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 ${num(s.n)} 次。`),p("最後手動按一下 R1，回到第 1 頁。"),p("按鍵精靈只要設長按 R1 的次數，最後那一下自己按，不能漏。")];
   if(s.type==="jar")return s.again?[h("離開小壺再打開，共 ",b(s.n+" 次")),p("只打開商品列表，不要買東西。最後一次停在商品列表。")]:[h("離開看板，打開小壺 ",b(s.n+" 次")),p(s.n>1?"每次打開商品列表就離開，不要買東西。最後一次停在商品列表。":"停在商品列表。")];
   const shop=SRC.find(x=>x[0]===s.source),what=shop[1].split("・")[1];
   return [h(s.final?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0]}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`)]}
