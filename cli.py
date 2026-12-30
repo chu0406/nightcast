@@ -24,6 +24,7 @@ HOT, NEAR, CENTRE = (74, 85), (70, 88), 77.2   # 過去 PS5 種子集中的區�
 WINDOW = (4500, 5000)      # 開遊戲後第一次購買：看過的起點約 4640～4960，直接開小壺會少 72
 LOW = (0, 4510)            # 倉庫遺物少的帳號起點很前面（看過 942：中 79、大 206）
 WIDE = (0, 6000)           # 都找不到時再放寬
+FEW = 1300                 # 倉庫遺物少於這個數（粗估）就先找前面的起點；只影響順序
 SOURCES = ("小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜")   # core/scan.c 支援的原石
 
 
@@ -189,12 +190,16 @@ def scan(a):
     first = [tuple(a.window)] if a.window else [WINDOW, LOW, WIDE]
     if a.window:
         todo = [(c, first[0]) for c in (hot if a.hot_only else hot + rest)]
+    elif a.stock is not None and a.stock < FEW:  # 倉庫少：先找前面的起點，找不到照樣掃其他範圍
+        todo = [(c, LOW) for c in hot] + [(c, WINDOW) for c in hot]
+        if not a.hot_only:
+            todo += [(c, LOW) for c in rest] + [(c, WINDOW) for c in rest] + [(c, WIDE) for c in hot + rest]
     else:                                       # 常見種子配平常起點 → 常見種子配前面的起點 → 其他種子 → 全部放寬
         todo = [(c, WINDOW) for c in hot] + [(c, LOW) for c in hot]
         if not a.hot_only:
             todo += [(c, WINDOW) for c in rest] + [(c, WIDE) for c in hot + rest]
     a.window = first
-    key = hashlib.sha256(repr((text, a.window, HOT, NEAR, CENTRE, "順序4")).encode()).hexdigest()[:16]
+    key = hashlib.sha256(repr((text, a.window, HOT, NEAR, CENTRE, "順序4", a.stock is not None and a.stock < FEW)).encode()).hexdigest()[:16]
     WORK.mkdir(parents=True, exist_ok=True)
     save = WORK / ("scan_%s.txt" % key)
     done = int(save.read_text()) if save.exists() else 0
@@ -480,7 +485,8 @@ def main():
     q = s.add_parser("names"); q.add_argument("key"); q.set_defaults(f=names)
     q = s.add_parser("scan"); q.add_argument("file"); q.add_argument("--hot-only", action="store_true")
     q.add_argument("--minutes", type=float, default=0, help="掃這麼多分鐘就停，再執行一次會接續；0＝不限")
-    q.add_argument("--window", type=int, nargs=2, default=None); q.set_defaults(f=scan)
+    q.add_argument("--window", type=int, nargs=2, default=None)
+    q.add_argument("--stock", type=int, default=None, help="倉庫大約幾顆遺物（選填，只影響先找哪一段）"); q.set_defaults(f=scan)
     q = s.add_parser("find"); q.add_argument("seed"); q.add_argument("pos", type=int); q.add_argument("file")
     q.add_argument("--max", type=int, default=2000000); q.add_argument("--show", type=int, default=30); q.set_defaults(f=find)
     q = s.add_parser("locate"); q.add_argument("seed"); q.add_argument("file")

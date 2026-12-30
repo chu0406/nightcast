@@ -251,7 +251,7 @@ class Scan:
     def running(self):
         return bool(self.thread and self.thread.is_alive())
 
-    def start(self, source, relics, odd):
+    def start(self, source, relics, odd, stock=None):
         """odd：開遊戲後先做過別的事，起點不在平常的位置。"""
         if self.running():
             raise ValueError("已經在掃描中，請先暫停")
@@ -269,11 +269,13 @@ class Scan:
             if near:
                 x = near - (flip_cost() - jar_cost() if source.startswith("小壺") else 0)
                 phases.append(("上次的起點附近", (max(0, x - 60), x + 60)))
+            if not near and stock is not None and stock < cli.FEW:
+                phases.append(("前面的起點", cli.LOW))              # 倉庫少：先找前面
             phases += [("常見的起點", cli.WINDOW), ("更大範圍", cli.WIDE)]
         self.user = getattr(CTX, "user", ME)
         self.quit.clear()
         self.state = {"status": "building"}
-        self.thread = threading.Thread(target=self.run, args=(source, text, name, len(relics), phases, odd), daemon=True)
+        self.thread = threading.Thread(target=self.run, args=(source, text, name, len(relics), phases, odd, stock), daemon=True)
         self.thread.start()
 
     def stop(self):
@@ -283,7 +285,7 @@ class Scan:
         if self.thread:
             self.thread.join(20)
 
-    def run(self, source, text, name, count, phases, odd):
+    def run(self, source, text, name, count, phases, odd, stock):
         CTX.user = self.user
         try:
             exe, d = cli_call(cli.build, "scan"), work_dir("掃描")
@@ -291,9 +293,11 @@ class Scan:
             hot, rest = cli.chunks()
             wide = phases[-1]                                    # 先用平常的起點掃完所有種子，最後才放寬起點
             todo = [(p, w, c, k, len(hot)) for p, w in (phases[:-1] or phases) for k, c in enumerate(hot)]
-            if len(phases) > 1:
+            few = phases[0][1] == cli.LOW
+            if len(phases) > 1 and not few:
                 todo += [("前面的起點", cli.LOW, c, k, len(hot)) for k, c in enumerate(hot)]
-            todo += [("其餘種子", (phases[:-1] or phases)[-1][1], c, k, len(rest)) for k, c in enumerate(rest)]
+            for usual in ([phases[0], phases[1]] if few else [(phases[:-1] or phases)[-1]]):
+                todo += [("其餘種子", usual[1], c, k, len(rest)) for k, c in enumerate(rest)]
             if len(phases) > 1:
                 todo += [(wide[0], wide[1], c, k, len(hot) + len(rest)) for k, c in enumerate(hot + rest)]
             mark, key = d / "progress.json", [source, text, phases, "順序4"]
@@ -320,7 +324,7 @@ class Scan:
                     mark.unlink(missing_ok=True)
                     in_jar = source.startswith("小壺")
                     rec = {"time": time.strftime("%Y-%m-%d %H:%M"), "batch": name, "seed": seed, "first": int(pos), "after": int(after),
-                           "now": int(after) + (jar_cost() if in_jar else flip_cost()), "source": source, **({"odd": True} if odd else {})}
+                           "now": int(after) + (jar_cost() if in_jar else flip_cost()), "source": source, **({"odd": True} if odd else {}), **({"stock": stock} if stock is not None else {})}
                     write_json(HISTORY, history() + [rec])
                     write_json(SESSION, {"id": secrets.token_hex(4), "seed": seed, "pos": rec["now"], "in_jar": in_jar})
                     self.state = {"status": "found", "many": len(hits) > 1, "secs": int(time.time() - t0), **rec}
@@ -589,7 +593,8 @@ def api(path, q):
             draft.update(id=draft["id"] + 1, relics=q["relics"][:20], source=q["source"])
         return draft
     if path == "scan/start":
-        SCAN.start(q["source"], q["relics"], bool(q.get("odd")))
+        stock = q.get("stock")
+        SCAN.start(q["source"], q["relics"], bool(q.get("odd")), None if stock in (None, "") else int(stock))
         SCAN.draft = draft["id"]
         return {}
     if path == "scan/stop":

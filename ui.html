@@ -75,6 +75,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
  <div class="card"><h2>這幾顆是在哪裡買的？ <button class="link" id="srcopen" hidden>我買的是別種</button></h2>
   <div class="src" id="src"></div>
   <p class="row" style="margin:12px 0 0"><label><input type="checkbox" id="odd"> 開遊戲後，買這幾顆之前還做過別的事（翻過看板、開過其他商店、買過東西）</label></p>
+  <p class="row" style="margin:10px 0 0"><label>倉庫大約有幾顆遺物（選填） <input id="stock" type="number" min="0" style="width:100px"></label><span class="mut small">只影響第一次先找哪一段，不知道可以留空</span></p>
   <p class="mut small" id="srcnote" style="margin:6px 0 0"></p></div>
  <div class="card"><h2>照抽到的順序輸入 <span class="mut">買完停在結果畫面不要動</span></h2>
   <div class="row" id="photorow" style="margin-bottom:12px"><label class="photo">拍照／選照片<input type="file" id="photos" accept="image/*" multiple></label><span id="pstat" class="mut"></span></div>
@@ -180,7 +181,7 @@ const NEED=()=>source()==="小壺普通"?4:3;
 const srcSmall=on=>{$("#src").classList.toggle("one",on);$("#srcopen").hidden=!on};$("#srcopen").onclick=()=>srcSmall(false);
 function note(){const s=D.start,x=s&&(source().startsWith("小壺")?s-D.flip+D.jar:s);
   $("#srcnote").textContent=$("#odd").checked?"會從比較大的範圍找，比較久。平常重開遊戲後直接去買，最快。":x?`重開遊戲後直接去買，起點幾乎固定。你上次換算下來是 ${num(x)}，會先從這附近找，沒有再擴大。`:"第一次使用還不知道你的起點，會找比較大的範圍。找到一次之後就會變快。"}
-$("#odd").onchange=note;$("#addrow").onclick=()=>R.add();
+$("#odd").onchange=note;try{$("#stock").value=localStorage["stock_"+ME]||""}catch{}$("#stock").onchange=e=>{try{localStorage["stock_"+ME]=e.target.value}catch{}};$("#addrow").onclick=()=>R.add();
 $("#clear").onclick=act(async()=>{R.fill([],5);await saveDraft(true)});
 $("#photos").onchange=act(async e=>{const files=[...e.target.files];e.target.value="";if(!files.length)return;
   await inLine(()=>{if(SCANNED)R.fill([]);SCANNED=false;return readPhotos(files,source,async r=>{R.fill([...R.read(),r],5);await saveDraft(true)},$("#pstat"))});
@@ -188,7 +189,7 @@ $("#photos").onchange=act(async e=>{const files=[...e.target.files];e.target.val
 $("#scan").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`至少要 ${NEED()} 顆，而且要一次買完`);
   if(source()==="小壺普通"&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!confirm("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
   if(doubts&&!confirm(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
-  await saveDraft(true);await api("scan/start",{source:source(),relics,odd:$("#odd").checked});await tick()});
+  await saveDraft(true);await api("scan/start",{source:source(),relics,odd:$("#odd").checked,stock:$("#stock").value});await tick()});
 $("#stop").onclick=act(async()=>{await api("scan/stop");await tick()});
 const hm=s=>s==null?"估算時間中":s<60?"不到 1 分鐘":s>3600?`約 ${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分`:`約 ${Math.round(s/60)} 分鐘`;
 let state={status:"idle"};
