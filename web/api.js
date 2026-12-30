@@ -330,12 +330,13 @@ async function locate(q) {
 
 /* ---------- 和 app.py 的 api() 相同的入口 ---------- */
 const API = {
-  init: () => ({names: ENGINE.normal, fold: ENGINE.fold, alias: ENGINE.alias, deep: ENGINE.deep, strong: ENGINE.strong, curses: ENGINE.curses, wish: get("wish", null), history: get("history", []), users: users(), flip: flip(), jar: jar(), ocr: false, draft: get("draft", {id: 0, source: null, relics: []}), session: get("session", null), start: lastStart()}),
+  init: () => ({names: ENGINE.normal, fold: ENGINE.fold, alias: ENGINE.alias, deep: ENGINE.deep, strong: ENGINE.strong, curses: ENGINE.curses, wish: get("wish", null), history: get("history", []), users: users(), flip: flip(), jar: jar(), ocr: true, draft: get("draft", {id: 0, source: null, relics: []}), session: get("session", null), start: lastStart()}),
   state: () => ({...state, user: me, draft: get("draft", {id: 0}).id}),
   draft: q => { const d = get("draft", {id: 0, source: null, relics: []}); if (q.relics) { Object.assign(d, {id: d.id + 1, relics: q.relics.slice(0, 20), source: q.source}); put("draft", d) } return d },
   "scan/start": scanStart, "scan/stop": () => { if (job) job.stop = true; return {} },
   "wish/save": q => { const w = {bad: q.wish.bad, goals: q.wish.goals.map(g => ({...g, slots: g.slots.filter(s => s.length)})).filter(g => g.slots.length).slice(0, 60)}; put("wish", w); return w },
   find: q => findAll(q.seed, q.pos, q.far), route: q => routeAll(q.seed, q.pos, q.in_jar, q.codes), locate,
+  ocr: q => PHOTO.read(q),
   session: q => { if ("session" in q) put("session", q.session); return get("session", null) || {} },
   "user/add": q => { const name = String(q.name).replace(/[\\/:*?"<>|.\x00-\x1f]/g, "").trim().slice(0, 40); if (!name) throw new Error("請輸入名稱"); if (users().includes(name)) throw new Error("已經有這個名字");
     save("users", users().slice(1).concat(name)); const w = get("wish", null); if (w) save(own("wish", name), w); return {name} },

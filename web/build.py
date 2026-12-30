@@ -33,7 +33,7 @@ from opencc import OpenCC
 WORDS = [("ＨＰ", "血量"), ("ＦＰ", "专注值"), ("絕活", "绝招"), ("透過", "通过"), ("對著", "对着"), ("設定", "设置"), ("範例", "示例"), ("程式", "程序"), ("貼上", "粘贴"),
          ("儲存", "保存"), ("顯示卡", "显卡"), ("重新整理", "刷新"), ("資料", "数据"), ("連線", "连接"), ("紀錄", "记录"), ("螢幕", "屏幕"), ("原始碼", "源代码"), ("「", "“"), ("」", "”")]
 t2s = OpenCC("t2s").convert
-used = {c for f in (ROOT / "ui.html", WEB / "api.js", WEB / "extra.js", WEB / "extra.html", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
+used = {c for f in (ROOT / "ui.html", WEB / "api.js", WEB / "photo.js", WEB / "extra.js", WEB / "extra.html", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
 CN = {c: t2s(c) for c in sorted(used) if t2s(c) != c}
 b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
 data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"],
@@ -78,8 +78,10 @@ i = page.rindex("(async()=>{for(const s of document")
 page = page[:i] + (WEB / "extra.js").read_text("utf-8") + page[i:]
 i = page.index("<script>\nconst $=")
 ver = lambda b: hashlib.sha256(b).hexdigest()[:8]   # 網址帶版本，瀏覽器才不會混用舊檔
-page = page[:i] + '<script src="engine.js?v=%s"></script>\n<script src="api.js?v=%s"></script>\n' % (ver((DOCS / "engine.js").read_bytes()), ver((WEB / "api.js").read_bytes())) + page[i:].rstrip() + "\n</body></html>\n"
+api = 'const OCR_VER = "%s";\n' % ver((WEB / "ocr.js").read_bytes()) + (WEB / "photo.js").read_text("utf-8") + (WEB / "api.js").read_text("utf-8")
+(DOCS / "api.js").write_text(api, "utf-8")
+(DOCS / "ocr" / "worker.js").write_bytes((WEB / "ocr.js").read_bytes())      # 同資料夾的模型檔不在這裡產生，來源見 NOTICE.md
+page = page[:i] + '<script src="engine.js?v=%s"></script>\n<script src="api.js?v=%s"></script>\n' % (ver((DOCS / "engine.js").read_bytes()), ver(api.encode())) + page[i:].rstrip() + "\n</body></html>\n"
 (DOCS / "index.html").write_text(page, "utf-8")
-(DOCS / "api.js").write_text((WEB / "api.js").read_text("utf-8"), "utf-8")
 for n in ("index.html", "engine.js", "api.js"):
     print("docs/" + n, (DOCS / n).stat().st_size)

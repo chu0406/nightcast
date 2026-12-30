@@ -126,8 +126,8 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
 </main></div>
-<script src="engine.js?v=ec8c615e"></script>
-<script src="api.js?v=eee3c572"></script>
+<script src="engine.js?v=3ca9e5f0"></script>
+<script src="api.js?v=f3f67a0f"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
@@ -416,6 +416,9 @@ $("#pgo").onclick=()=>{const out=[],no=[];
     out.push({color:{红:"紅",蓝:"藍",黄:"黃",绿:"綠"}[m[1]]||m[1],affixes:m[2].split(/\s*[|/]\s*/).filter(Boolean).slice(0,3).map(x=>{const f=full(x);if(!f)no.push(x);return f||""})})}
   if(!out.length)return $("#pmsg").textContent="讀不到遺物，每行要像「綠｜詞條｜詞條」";
   put(out.slice(0,20));$("#pmsg").textContent=`填入 ${out.length} 顆`+(no.length?`，認不出：${no.join("、")}`:"，請核對")};
+/* 第一次用照片要先下載辨識檔 */
+$("#photorow").append(el("span",{className:"mut small",textContent:"照片只在你的裝置裡辨識，不會上傳。第一次要下載約 16 MB"}));
+PHOTO.onload(p=>{for(const s of [$("#pstat"),$(".fix .photo+span")])if(s&&/^(辨|下|识)/.test(s.textContent))s.textContent=p<100?`下載辨識檔 ${p}%，只有第一次需要`:"辨識中…"});
 document.querySelector("[data-tab=set]").addEventListener("click",()=>{$("#gpunote").textContent=WEB.gpuNote()});
 $("#cpu").checked=WEB.get("cpu",false);$("#cpu").onchange=e=>WEB.put("cpu",e.target.checked);
 }

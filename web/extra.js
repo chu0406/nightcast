@@ -28,6 +28,9 @@ $("#pgo").onclick=()=>{const out=[],no=[];
     out.push({color:{红:"紅",蓝:"藍",黄:"黃",绿:"綠"}[m[1]]||m[1],affixes:m[2].split(/\s*[|/]\s*/).filter(Boolean).slice(0,3).map(x=>{const f=full(x);if(!f)no.push(x);return f||""})})}
   if(!out.length)return $("#pmsg").textContent="讀不到遺物，每行要像「綠｜詞條｜詞條」";
   put(out.slice(0,20));$("#pmsg").textContent=`填入 ${out.length} 顆`+(no.length?`，認不出：${no.join("、")}`:"，請核對")};
+/* 第一次用照片要先下載辨識檔 */
+$("#photorow").append(el("span",{className:"mut small",textContent:"照片只在你的裝置裡辨識，不會上傳。第一次要下載約 16 MB"}));
+PHOTO.onload(p=>{for(const s of [$("#pstat"),$(".fix .photo+span")])if(s&&/^(辨|下|识)/.test(s.textContent))s.textContent=p<100?`下載辨識檔 ${p}%，只有第一次需要`:"辨識中…"});
 document.querySelector("[data-tab=set]").addEventListener("click",()=>{$("#gpunote").textContent=WEB.gpuNote()});
 $("#cpu").checked=WEB.get("cpu",false);$("#cpu").onchange=e=>WEB.put("cpu",e.target.checked);
 }

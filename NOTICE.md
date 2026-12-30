@@ -9,6 +9,8 @@ Copyright (C) 2026 本專案作者
 |---|---|---|
 | 詞條名稱、權重與互斥群組（`core/data.h`、`core/deep_data.h`、`data/詞條清單.txt`、`data/深夜詞條.txt`） | [ip1259/elden-ring-nightreign-legal-relic-generator](https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator)，經整理轉換格式 | GPL-3.0 |
 | QR code 產生器（`data/qrcode.js`） | [qrcode-generator](http://www.d-project.com/)，Copyright (c) 2009 Kazuhiko Arase | MIT |
+| 網頁版照片辨識的模型（`docs/ocr/det.bin`、`rec.bin`、`chars.txt`，gzip 壓縮，內容未修改） | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) PP-OCRv3，ONNX 版取自 [RapidOCR](https://github.com/RapidAI/RapidOCR)（rapidocr-onnxruntime 1.2.3） | Apache-2.0 |
+| 網頁版的模型執行程式（`docs/ocr/ort.mjs`、`ort.bin`，後者為 gzip 壓縮的 wasm） | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1，Copyright (c) Microsoft Corporation | MIT |
 | 深夜原石的抽獎結構與機率（數值參考，未使用其程式碼） | [tijmen/nightreign-relic-optimizer](https://github.com/tijmen/nightreign-relic-optimizer)、[dremary/Night-vassal](https://github.com/dremary/Night-vassal)；抽取順序為本專案在 PS5 上實測 | — |
 | 亂數演算法 | SFMT19937（Mutsuo Saito、Makoto Matsumoto），本專案自行實作 | — |
 
