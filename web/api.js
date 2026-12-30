@@ -100,9 +100,12 @@ async function gpuCheck() {
   return gpuOK;
 }
 
-/* ---------- 掃描順序：74–85%（從 77.2% 往兩邊）→ 70–74%、85–88% → 其他 ---------- */
-const pct = p => Math.floor(SPACE * p / 100 / STEP) * STEP;
-const HOT = [[pct(77.2), pct(85)], [pct(74), pct(77.2)], [pct(70), pct(74)], [pct(85), pct(88)]], REST = [[pct(88), SPACE], [0, pct(70)]];
+/* ---------- 掃描順序（和 cli.chunks 相同）：74–85% 從 77.2% 往兩邊 → 70–74%、85–88% → 其他，都是離中心近的先 ---------- */
+const pct = p => Math.floor(SPACE * p / 100 / STEP) * STEP, SIZE = Math.floor(SPACE / 400 / STEP) * STEP;
+const up = (a, b) => { const o = []; for (let x = a; x < b; x += SIZE) o.push([x, Math.min(b, x + SIZE)]); return o };
+const down = (a, b) => { const o = []; for (let x = a; x > b; x -= SIZE) o.push([Math.max(b, x - SIZE), x]); return o };
+const mix = (l, r) => Array.from({length: Math.max(l.length, r.length)}, (_, i) => [...l.slice(i, i + 1), ...r.slice(i, i + 1)]).flat();
+const HOT = [...mix(down(pct(77.2), pct(74)), up(pct(77.2), pct(85))), ...down(pct(74), pct(70)), ...up(pct(85), pct(88))], REST = [...up(pct(88), SPACE), ...down(pct(70), 0)];
 /* few：倉庫遺物少的帳號，起點在很前面 */
 function plan(odd, useGPU, few) {
   const seg = (L, w, name) => L.map(([a, b]) => ({a, b, w, name})), a = "常見的種子", b = "其他種子";
@@ -138,15 +141,17 @@ async function scanStart(q) {
 async function scan(J, source, text, odd, few, stock) {
   const kind = SOURCES.indexOf(source), cpuOnly = get("cpu", false), useGPU = !cpuOnly && !slowGPU && await gpuCheck();     /* 要在 prep 之前：它會載入範例 */
   const P = await prep(kind, text); if (P.bits < 44) throw new Error("線索太少，會出現很多個假種子，請再多抽幾顆");
-  const g = useGPU ? await gpu(P).catch(() => null) : null, segs = plan(odd, !!g, few), total = segs.reduce((x, y) => x + y.b - y.a, 0), key = JSON.stringify([source, text, odd, !!g, few]);
+  const g = useGPU ? await gpu(P).catch(() => null) : null, segs = plan(odd, !!g, few), total = segs.reduce((x, y) => x + y.b - y.a, 0), key = JSON.stringify(["順序2", source, text, odd, !!g, few]);
   const saved = get("progress", {}); let done = saved.key === key ? saved.done : 0, next = done, hit = null, kept = 0, how = "顯示卡", lock = null; const n0 = done, open = new Set, t0 = performance.now();
   try { lock = await navigator.wakeLock?.request("screen") } catch {}
   const at = x => { for (const q of segs) { if (x < q.b - q.a) return {q, a: q.a + x, left: q.b - q.a - x}; x -= q.b - q.a } };
+  /* 畫面顯示的是「這一段」的進度：同名的連續幾塊算一段 */
+  const stage = () => { const name = at(Math.min(done, total - 1)).q.name; let a = 0, x = 0, b = 0; for (const q of segs) { x += q.b - q.a; if (q.name === name) b = x; else if (!b) a = x } return {phase: `${name}（${how}每秒 ${num(J.sp / 1e4)} 萬個）`, percent: +((done - a) / (b - a) * 100).toFixed(1), eta: Math.round((b - done) / J.sp)} };
   const take = n => { if (J.stop || hit || next >= total) return null; const {q, a, left} = at(next), c = Math.min(n, left), id = next; next += c; open.add(id); return {id, a, n: c, lo: q.w[0], hi: q.w[1]} };
   const give = async (w, hits) => {
     for (const [seed, pos] of hits) { const v = await verify(seed, pos); if (v && !hit) hit = {seed, first: pos, after: pos + v.n} }
     open.delete(w.id); done = Math.min(next, ...open); J.n += w.n; J.el = (performance.now() - t0) / 1000; J.sp = J.n / J.el;
-    if (!hit && !J.stop) state = {status: "running", phase: `${at(Math.min(done, total - 1)).q.name}（${how}每秒 ${num(J.sp / 1e4)} 萬個）`, percent: +(done / total * 100).toFixed(1), eta: Math.round((total - done) / J.sp), scanned: J.scanned};
+    if (!hit && !J.stop) state = {status: "running", ...stage(), scanned: J.scanned};
     if (performance.now() - kept > 2000) { kept = performance.now(); put("progress", {key, done}) } };
   try {
     if (g) {
