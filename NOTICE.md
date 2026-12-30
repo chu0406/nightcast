@@ -7,7 +7,7 @@ Copyright (C) 2026 本專案作者
 ## 使用到的資料與程式
 | 內容 | 來源 | 授權 |
 |---|---|---|
-| 詞條名稱、權重與互斥群組（`core/data.h`、`core/msl.h`、`core/deep_data.h`、`data/詞條清單.txt`、`data/深夜詞條.txt`） | [ip1259/elden-ring-nightreign-legal-relic-generator](https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator)，經整理轉換格式 | GPL-3.0 |
+| 詞條名稱、權重與互斥群組（`core/data.h`、`core/deep_data.h`、`data/詞條清單.txt`、`data/深夜詞條.txt`） | [ip1259/elden-ring-nightreign-legal-relic-generator](https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator)，經整理轉換格式 | GPL-3.0 |
 | QR code 產生器（`data/qrcode.js`） | [qrcode-generator](http://www.d-project.com/)，Copyright (c) 2009 Kazuhiko Arase | MIT |
 | 深夜原石的抽獎結構與機率（數值參考，未使用其程式碼） | [tijmen/nightreign-relic-optimizer](https://github.com/tijmen/nightreign-relic-optimizer)、[dremary/Night-vassal](https://github.com/dremary/Night-vassal)；抽取順序為本專案在 PS5 上實測 | — |
 | 亂數演算法 | SFMT19937（Mutsuo Saito、Makoto Matsumoto），本專案自行實作 | — |
@@ -15,6 +15,7 @@ Copyright (C) 2026 本專案作者
 ## 致謝
 「知道亂數種子與位置，就能規劃遺物路線」的想法，受 Smillick 的 [Omnitreign](https://github.com/Smiunion/Omnitreign) 啟發。本專案改用玩家手動輸入的遺物反推種子，不讀網路封包。
 本專案的程式為自行撰寫，未包含 Omnitreign 的程式碼，也與其作者無隸屬關係。
+發布前已與 Smillick 聯繫，並取得他的同意。感謝他的分享！
 
 ## 免責聲明
 - 本專案是玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 皆無關聯，也未獲其認可或贊助。

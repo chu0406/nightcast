@@ -61,7 +61,7 @@ Linux 可以用 `python3 cli.py -h`，需要 C 編譯器。Windows 目前不支�
 請不要貼個人資料，或「連接手機」的網址（裡面有密鑰）。這是個人業餘專案，回覆可能比較慢。
 
 ## 授權與出處
-程式使用 Claude Opus 5.6 輔助撰寫。
+想法受 Smillick 的 [Omnitreign](https://github.com/Smiunion/Omnitreign) 啟發，發布前已取得他的同意。程式使用 Claude Opus 5.6 輔助撰寫。
 
 GPL-3.0，全文見 `LICENSE`。資料來源、第三方授權、致謝與免責聲明見 [NOTICE.md](NOTICE.md)。
 這是玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 無關。
