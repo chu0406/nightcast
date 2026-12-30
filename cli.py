@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Nightcast 夜占，黑夜君臨遺物預測工具：命令列版（給 AI 助理或習慣終端機的人）。Linux、Mac 可用，需要 C 編譯器。
+"""Nightcast，黑夜君臨遺物預測工具：命令列版（給 AI 助理或習慣終端機的人）。Linux、Mac 可用，需要 C 編譯器。
 
   python3 cli.py names 關鍵字
   python3 cli.py scan 遺物.txt [--minutes 1.5]
