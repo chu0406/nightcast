@@ -12,7 +12,7 @@ subprocess.run([sys.executable, "-m", "ziglang", "cc", "-target", "wasm32-wasi",
                 "-lwasi-emulated-signal", "-Wl,--strip-all", str(ROOT / "web/web.c"), "-o", str(out)], check=True)
 w = cli.word_lists()
 deep = list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"]))
-data = {"normal": w["普通"], "deep": deep, "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()},
+data = {"normal": w["普通"], "deep": deep, "strong": w["深夜強詞條"], "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()},
         "wasm": base64.b64encode(out.read_bytes()).decode()}
 (ROOT / "web/engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/web.c，GPL-3.0-only */\nconst ENGINE = " +
                                     json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
