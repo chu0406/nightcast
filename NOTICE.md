@@ -1,7 +1,7 @@
-# 出處與聲明
+# Nightcast 夜占：出處與聲明
 
 ## 授權
-本專案以 GNU General Public License v3.0 釋出，全文見 `LICENSE`。
+Nightcast（以下稱本專案）以 GNU General Public License v3.0 釋出，全文見 `LICENSE`。
 Copyright (C) 2026 本專案作者
 
 ## 使用到的資料與程式
