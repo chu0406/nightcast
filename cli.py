@@ -20,9 +20,10 @@ import ocr
 ROOT = Path(__file__).resolve().parent
 CORE, BIN, WORK = ROOT / "core", ROOT / "bin", ROOT / "work"
 SPACE = 1 << 32
-HOT, CENTRE = (70, 88), 77.2   # 過去 PS5 種子集中的區段與中心（%）
+HOT, NEAR, CENTRE = (74, 85), (70, 88), 77.2   # 過去 PS5 種子集中的區段與中心（%）
 WINDOW = (4500, 5000)      # 開遊戲後第一次購買：看過的起點約 4640～4960，直接開小壺會少 72
-WIDE = (4000, 6000)        # 上面找不到時再擴大
+LOW = (0, 4510)            # 倉庫遺物少的帳號起點很前面（看過 942：中 79、大 206）
+WIDE = (0, 6000)           # 都找不到時再放寬
 SOURCES = ("小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜")   # core/scan.c 支援的原石
 
 
@@ -144,13 +145,15 @@ def tidy(path):
 
 # ---------------------------------------------------------------- 掃種子
 def chunks():
-    """切成 0.25% 的小段：先掃常見範圍（從中間往兩邊），再掃其他。"""
+    """切成 0.25% 的小段：先掃最常見的 HOT（從中間往兩邊），再掃旁邊的 NEAR，最後掃其他。"""
     step = SPACE // 400
-    lo, mid, hi = (int(SPACE * p / 100) for p in (HOT[0], CENTRE, HOT[1]))
-    left = [(max(lo, x - step), x) for x in range(mid, lo, -step)]
-    right = [(x, min(hi, x + step)) for x in range(mid, hi, step)]
-    hot = [c for i in range(max(len(left), len(right))) for c in left[i:i + 1] + right[i:i + 1]]
-    rest = [(x, min(SPACE, x + step)) for x in range(hi, SPACE, step)] + [(max(0, x - step), x) for x in range(lo, 0, -step)]
+    at = lambda p: int(SPACE * p / 100)
+    up = lambda a, b: [(x, min(b, x + step)) for x in range(a, b, step)]
+    down = lambda a, b: [(max(b, x - step), x) for x in range(a, b, -step)]
+    mix = lambda l, r: [c for i in range(max(len(l), len(r))) for c in l[i:i + 1] + r[i:i + 1]]
+    lo, hi, wlo, whi = map(at, HOT + NEAR)
+    hot = mix(down(at(CENTRE), lo), up(at(CENTRE), hi)) + down(lo, wlo) + up(hi, whi)
+    rest = up(whi, SPACE) + down(wlo, 0)
     return hot, rest
 
 
@@ -183,10 +186,15 @@ def scan(a):
         sys.exit("至少要 3 顆，建議 5 顆")
     source = source_of(text)
     hot, rest = chunks()
-    first = [tuple(a.window)] if a.window else [WINDOW, WIDE]
-    todo = [(c, w) for w in first for c in (hot if a.hot_only else hot + rest)]   # 先用平常的起點掃完所有種子，才放寬起點
+    first = [tuple(a.window)] if a.window else [WINDOW, LOW, WIDE]
+    if a.window:
+        todo = [(c, first[0]) for c in (hot if a.hot_only else hot + rest)]
+    else:                                       # 常見種子配平常起點 → 常見種子配前面的起點 → 其他種子 → 全部放寬
+        todo = [(c, WINDOW) for c in hot] + [(c, LOW) for c in hot]
+        if not a.hot_only:
+            todo += [(c, WINDOW) for c in rest] + [(c, WIDE) for c in hot + rest]
     a.window = first
-    key = hashlib.sha256(repr((text, a.window, HOT, CENTRE, "順序2")).encode()).hexdigest()[:16]
+    key = hashlib.sha256(repr((text, a.window, HOT, NEAR, CENTRE, "順序4")).encode()).hexdigest()[:16]
     WORK.mkdir(parents=True, exist_ok=True)
     save = WORK / ("scan_%s.txt" % key)
     done = int(save.read_text()) if save.exists() else 0
@@ -210,7 +218,7 @@ def scan(a):
         if i + 1 < len(todo) and (i + 1 == len(hot) or todo[i][1] != todo[i + 1][1]):
             print("這個範圍沒有，擴大範圍繼續掃…", flush=True)
     save.unlink(missing_ok=True)
-    print("沒有找到。請核對詞條、順序、新舊池；如果開遊戲後做過別的事，用 --window 0 15000 再試")
+    print("沒有找到。請核對詞條、順序、新舊池；如果開遊戲後做過別的事，用 --window 0 15000 再試一次")
     sys.exit(2)
 
 

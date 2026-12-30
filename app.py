@@ -264,7 +264,7 @@ class Scan:
         (BATCHES / (name + ".txt")).write_text(full, "utf-8")
         near, phases = last_start(), []
         if odd:
-            phases = [("更大範圍", (4000, 9000))]
+            phases = [("更大範圍", (0, 9000))]
         else:
             if near:
                 x = near - (flip_cost() - jar_cost() if source.startswith("小壺") else 0)
@@ -291,10 +291,12 @@ class Scan:
             hot, rest = cli.chunks()
             wide = phases[-1]                                    # 先用平常的起點掃完所有種子，最後才放寬起點
             todo = [(p, w, c, k, len(hot)) for p, w in (phases[:-1] or phases) for k, c in enumerate(hot)]
+            if len(phases) > 1:
+                todo += [("前面的起點", cli.LOW, c, k, len(hot)) for k, c in enumerate(hot)]
             todo += [("其餘種子", (phases[:-1] or phases)[-1][1], c, k, len(rest)) for k, c in enumerate(rest)]
             if len(phases) > 1:
                 todo += [(wide[0], wide[1], c, k, len(hot) + len(rest)) for k, c in enumerate(hot + rest)]
-            mark, key = d / "progress.json", [source, text, phases, "順序2"]
+            mark, key = d / "progress.json", [source, text, phases, "順序4"]
             saved = read_json(mark, {})
             i = saved["done"] if saved.get("key") == json.loads(json.dumps(key)) else 0
             if MAC:
