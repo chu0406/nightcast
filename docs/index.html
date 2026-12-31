@@ -449,7 +449,7 @@ $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.len
       el("li",{textContent:"用 AI 的網頁版開新對話，上傳 ZIP，貼上文字送出。抽到的遺物都填好了。目前只有免費版 Claude 測試通過。"}),
       el("li",{textContent:`AI 找到後，回到這裡按最上面的「${SES.seed?"修改":"我已經知道種子"}」，填入種子和位置，選「${stop()}」，再按「套用」。`}),
       el("li",{textContent:"接著就能在這裡選遺物、排路線。"})),
-    el("p",{className:"mut small",style:"margin:0 0 6px",textContent:"AI 可能要算十幾分鐘。電腦或較快的手機，直接按「開始找種子」通常更快。"}),
+    el("p",{className:"mut small",style:"margin:0 0 6px",textContent:"AI 要算幾十秒到十幾分鐘，看運氣。電腦或較快的手機，直接按「開始找種子」通常更快。"}),
     el("p",{className:"warn small",style:"margin:0 0 12px",textContent:"填好之前，遊戲停在結果畫面，不要動也不要關。"}),
     el("details",{open:!ok},el("summary",{className:"small",textContent:"看複製的內容"}),t),
     el("div",{className:"row",style:"justify-content:flex-end;margin-top:12px"},el("button",{className:"go",textContent:"知道了",onclick:()=>d.close()})));
