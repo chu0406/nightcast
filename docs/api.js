@@ -357,7 +357,7 @@ function planRoute(used, cur, target, end, flip, jar, inJar) {
   const out = []; for (const s of all) if ((s[0] === "jar" || s[0] === "spin") && out.at(-1)?.[0] === s[0]) out[out.length - 1] = [s[0], out.at(-1)[1] + s[1]]; else out.push(s);      // 連續的合成一步
   return end === "board" ? [...out, ["board"]] : out;
 }
-const KINDS = {"小壺普通": ["jar", "小壺的新池「情景原石」（600 暗痕，沒有「至 1.02」小字的）", 0, "小壺普通"], "小壺": ["jar", "小壺的新池「暗淡情景原石」（1,800 暗痕，沒有「至 1.02」小字的）", 0, "小壺深夜"], "收藏家": ["board", "收藏家的新池「大型暗淡情景原石」（10 王證，沒有「至 1.02」小字的）", 10, "收藏家深夜"], "舊": ["board", "收藏家的舊池「大型情景原石」（5 王證，有「至 1.02」小字的）", 5, "收藏家舊"], "新": ["board", "收藏家的新池「大型情景原石」（5 王證，沒有「至 1.02」小字的）", 5, "收藏家新"]};
+const KINDS = {"小壺普通": ["jar", "小壺的新池普通「情景原石」（600 暗痕，沒有「至 1.02」小字的）", 0, "小壺普通"], "小壺": ["jar", "小壺的新池深夜「暗淡情景原石」（1,800 暗痕，沒有「至 1.02」小字的）", 0, "小壺深夜"], "收藏家": ["board", "收藏家的新池深夜「大型暗淡情景原石」（10 王證，沒有「至 1.02」小字的）", 10, "收藏家深夜"], "舊": ["board", "收藏家的舊池普通「大型情景原石」（5 王證，有「至 1.02」小字的）", 5, "收藏家舊"], "新": ["board", "收藏家的新池普通「大型情景原石」（5 王證，沒有「至 1.02」小字的）", 5, "收藏家新"]};
 const targetOf = raw => { for (const k in KINDS) if (raw.endsWith(k)) return [+raw.slice(0, -k.length), k]; return [+raw, "新"] };
 async function routeOne(seed, used, cur, kind, t, inJar) {
   const [end, what, sigil, source] = KINDS[kind], F = flip(), J = jar();
