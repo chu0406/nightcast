@@ -63,6 +63,8 @@ swap("</style>\n<header>", "@media (max-width:480px){.bar{gap:3px}.steps{gap:0}.
      "a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;height:150px;display:block;margin:6px 0 8px}\n"
      ".steps span{white-space:nowrap}\n</style></head><body>\n<header>")
 swap('  <div class="row" id="photorow"', (WEB / "extra.html").read_text("utf-8") + '  <div class="row" id="photorow"')
+swap('<progress id="prog" max="100" value="0" hidden style="margin-top:12px"></progress></div>', '<progress id="prog" max="100" value="0" hidden style="margin-top:12px"></progress>\n'
+     '  <div class="row small" style="margin-top:10px;gap:4px"><span class="mut">跑太慢？</span><button class="link" id="aicopy">複製遺物給 AI 找種子</button></div></div>')
 swap('<button id="adduser">新增使用者</button>', '<button id="adduser">新增使用者</button><button id="deluser" hidden>刪除目前的使用者</button>')
 i, j = page.index("let ME=(()=>"), page.index("const setUser=u=>")
 page = page[:i] + "let ME=WEB.me;\n" + page[page.index("\n", j) + 1:]
