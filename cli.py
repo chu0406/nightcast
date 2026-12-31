@@ -23,7 +23,22 @@ SPACE = 1 << 32
 HOT, NEAR, CENTRE = (74, 85), (70, 88), 77.2   # 過去 PS5 種子集中的區段與中心（%）
 WINDOW = (4500, 5000)      # 開遊戲後第一次購買：看過的起點約 4640～4960，直接開小壺會少 72
 LOW = (0, 4510)            # 倉庫遺物少的帳號起點很前面（看過 942：中 79、大 206）
-WIDE = (0, 6000)           # 都找不到時再放寬
+WIDE = (0, 6500)           # 都找不到時再放寬
+
+
+def reach(stock):
+    """倉庫有 stock 顆時，起點最遠大約到哪：每顆最多 3 條詞條、每條 1 格，再加固定的部分（看過 170～960）和餘量。"""
+    return min(9000, 3 * stock + 1300)
+
+
+def low(stock):
+    return (0, min(LOW[1], reach(stock)))
+
+
+def wide(stock):
+    return WIDE if stock is None else (0, max(WIDE[1], reach(stock)))
+
+
 FEW = 1300                 # 倉庫遺物少於這個數（粗估）就先找前面的起點；只影響順序
 SOURCES = ("小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜")   # core/scan.c 支援的原石
 
@@ -187,10 +202,12 @@ def scan(a):
         sys.exit("至少要 3 顆，建議 5 顆")
     source = source_of(text)
     hot, rest = chunks()
+    few = a.stock is not None and a.stock < FEW
+    LOW, WIDE = low(a.stock) if few else globals()["LOW"], wide(a.stock)      # 有填倉庫數量就照數量決定範圍
     first = [tuple(a.window)] if a.window else [WINDOW, LOW, WIDE]
     if a.window:
         todo = [(c, first[0]) for c in (hot if a.hot_only else hot + rest)]
-    elif a.stock is not None and a.stock < FEW:  # 倉庫少：先找前面的起點，找不到照樣掃其他範圍
+    elif few:                                   # 倉庫少：先找前面的起點，找不到照樣掃其他範圍
         todo = [(c, LOW) for c in hot] + [(c, WINDOW) for c in hot]
         if not a.hot_only:
             todo += [(c, LOW) for c in rest] + [(c, WINDOW) for c in rest] + [(c, WIDE) for c in hot + rest]
@@ -199,7 +216,7 @@ def scan(a):
         if not a.hot_only:
             todo += [(c, WINDOW) for c in rest] + [(c, WIDE) for c in hot + rest]
     a.window = first
-    key = hashlib.sha256(repr((text, a.window, HOT, NEAR, CENTRE, "順序4", a.stock is not None and a.stock < FEW)).encode()).hexdigest()[:16]
+    key = hashlib.sha256(repr((text, a.window, HOT, NEAR, CENTRE, "順序4", few)).encode()).hexdigest()[:16]
     WORK.mkdir(parents=True, exist_ok=True)
     save = WORK / ("scan_%s.txt" % key)
     done = int(save.read_text()) if save.exists() else 0
@@ -223,7 +240,7 @@ def scan(a):
         if i + 1 < len(todo) and (i + 1 == len(hot) or todo[i][1] != todo[i + 1][1]):
             print("這個範圍沒有，擴大範圍繼續掃…", flush=True)
     save.unlink(missing_ok=True)
-    print("沒有找到。請核對詞條、順序、新舊池；如果開遊戲後做過別的事，用 --window 0 15000 再試一次")
+    print("沒有找到。請先完全結束遊戲再重開，不要出擊，直接到小壺重買 5 顆，再找一次。\n剛才已經這樣做的話，請核對顏色、詞條、順序、新舊池；不想重買就用 --window 0 15000 再試一次")
     sys.exit(2)
 
 
@@ -504,7 +521,7 @@ def main():
     q = s.add_parser("scan"); q.add_argument("file"); q.add_argument("--hot-only", action="store_true")
     q.add_argument("--minutes", type=float, default=0, help="掃這麼多分鐘就停，再執行一次會接續；0＝不限")
     q.add_argument("--window", type=int, nargs=2, default=None)
-    q.add_argument("--stock", type=int, default=None, help="倉庫大約幾顆遺物（選填，只影響先找哪一段）"); q.set_defaults(f=scan)
+    q.add_argument("--stock", type=int, default=None, help="倉庫大約幾顆遺物（選填，決定先找哪一段、找多遠）"); q.set_defaults(f=scan)
     q = s.add_parser("find"); q.add_argument("seed"); q.add_argument("pos", type=int); q.add_argument("file")
     q.add_argument("--max", type=int, default=2000000); q.add_argument("--show", type=int, default=30); q.set_defaults(f=find)
     q = s.add_parser("locate"); q.add_argument("seed"); q.add_argument("file")

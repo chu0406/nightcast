@@ -85,7 +85,7 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card"><h2>這幾顆是在哪裡買的？ <button class="link" id="srcopen" hidden>我買的是別種</button></h2>
   <div class="src" id="src"></div>
   <p class="row" style="margin:12px 0 0"><label><input type="checkbox" id="odd"> 開遊戲後，買這幾顆之前還做過別的事（翻過看板、開過其他商店、買過東西）</label></p>
-  <p class="row" style="margin:10px 0 0"><label>倉庫大約有幾顆遺物（選填） <input id="stock" type="number" min="0" style="width:100px"></label><span class="mut small">只影響第一次先找哪一段，不知道可以留空</span></p>
+  <p class="row" style="margin:10px 0 0"><label>倉庫大約有幾顆遺物（選填） <input id="stock" type="number" min="0" style="width:100px"></label><span class="mut small">用來決定先找哪一段、找多遠，大約就好，不知道可以留空</span></p>
   <p class="mut small" id="srcnote" style="margin:6px 0 0"></p></div>
  <div class="card"><h2>照抽到的順序輸入 <span class="mut">買完停在結果畫面不要動</span></h2>
   <div class="row" id="webinput" style="margin-bottom:12px"><button id="pasteopen" aria-expanded="false">貼上文字</button><button id="demo">載入範例</button><span id="pmsg" class="mut"></span></div>
@@ -126,8 +126,8 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
 </main></div>
-<script src="engine.js?v=3ca9e5f0"></script>
-<script src="api.js?v=e85b83d7"></script>
+<script src="engine.js?v=b2674be6"></script>
+<script src="api.js?v=8bb1ac73"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
@@ -217,8 +217,8 @@ async function tick(){const s=state=await api("state"),mine=s.user===ME,on=s.sta
   if(s.draft>DRAFT&&!busy){DRAFT=s.draft;const d=await api("draft");if(d.source)drawSrc(d.source);R.fill(d.relics,5);$("#pstat").textContent=d.relics.length?`收到 ${d.relics.length} 顆，請核對`:"";SCANNED=false}
   $("#scan").hidden=on;$("#stop").hidden=!on;$("#prog").hidden=!on;if(on)$("#prog").value=s.percent||0;
   $("#scan").textContent=s.status==="paused"?"繼續找種子":"開始找種子";
-  $("#status").textContent=who+({idle:"",building:"準備中，第一次要幾秒…",running:`正在找：${s.phase} ${s.percent}%，這一段最多再${hm(s.eta)}`,paused:"已暫停，再按會接續",
-    found:`找到了：${s.seed}${s.note||""}`,notfound:"全部找完都沒有。請核對顏色、詞條、順序，還有是在哪裡買的",error:"發生錯誤："+s.message}[s.status]||"");
+  $("#status").textContent=who+({idle:"",building:"準備中，第一次要幾秒…",running:`正在找：${s.phase} ${s.percent}%，這一段最多再${hm(s.eta)}${/^其[他餘]種子/.test(s.phase)?"。常見的都沒有，如果買之前沒有重開遊戲，建議重開後直接重買 5 顆，會快很多":""}`,paused:"已暫停，再按會接續",
+    found:`找到了：${s.seed}${s.note||""}`,notfound:"找不到。請先完全結束遊戲再重開，不要出擊，直接到小壺重買 5 顆，再找一次。剛才已經這樣做的話，請核對顏色、詞條、順序，還有是在哪裡買的",error:"發生錯誤："+s.message}[s.status]||"");
   drawCtx();
   if(s.status==="found"&&mine){const k=s.seed+s.first+s.time;if(LASTFOUND!==null&&LASTFOUND!==k){SES=await api("session");const d=await api("init");D.history=d.history;D.start=d.start;drawHist();note();HITS=null;PICK.clear();SCANNED=true;
       say(`找到種子了：${s.seed}${s.many?"，但有兩個以上的候選，請再多抽幾顆確認":""}。關掉抽獎結果後不要做其他事。${s.note||""}`,!s.many);show("pick");drawCtx()}

@@ -274,8 +274,8 @@ class Scan:
                 x = near - (flip_cost() - jar_cost() if source.startswith("小壺") else 0)
                 phases.append(("上次的起點附近", (max(0, x - 60), x + 60)))
             if not near and stock is not None and stock < cli.FEW:
-                phases.append(("前面的起點", cli.LOW))              # 倉庫少：先找前面
-            phases += [("常見的起點", cli.WINDOW), ("更大範圍", cli.WIDE)]
+                phases.append(("前面的起點", cli.low(stock)))              # 倉庫少：先找前面
+            phases += [("常見的起點", cli.WINDOW), ("更大範圍", cli.wide(stock))]
         self.user = getattr(CTX, "user", ME)
         self.quit.clear()
         self.state = {"status": "building"}
@@ -297,7 +297,7 @@ class Scan:
             hot, rest = cli.chunks()
             wide = phases[-1]                                    # 先用平常的起點掃完所有種子，最後才放寬起點
             todo = [(p, w, c, k, len(hot)) for p, w in (phases[:-1] or phases) for k, c in enumerate(hot)]
-            few = phases[0][1] == cli.LOW
+            few = phases[0][0] == "前面的起點"
             if len(phases) > 1 and not few:
                 todo += [("前面的起點", cli.LOW, c, k, len(hot)) for k, c in enumerate(hot)]
             for usual in ([phases[0], phases[1]] if few else [(phases[:-1] or phases)[-1]]):

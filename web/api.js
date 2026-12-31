@@ -106,13 +106,15 @@ const up = (a, b) => { const o = []; for (let x = a; x < b; x += SIZE) o.push([x
 const down = (a, b) => { const o = []; for (let x = a; x > b; x -= SIZE) o.push([Math.max(b, x - SIZE), x]); return o };
 const mix = (l, r) => Array.from({length: Math.max(l.length, r.length)}, (_, i) => [...l.slice(i, i + 1), ...r.slice(i, i + 1)]).flat();
 const HOT = [...mix(down(pct(77.2), pct(74)), up(pct(77.2), pct(85))), ...down(pct(74), pct(70)), ...up(pct(85), pct(88))], REST = [...up(pct(88), SPACE), ...down(pct(70), 0)];
-/* few：倉庫遺物少的帳號，起點在很前面 */
-function plan(odd, useGPU, few) {
+/* few：倉庫遺物少的帳號，起點在很前面。有填倉庫數量時，照數量算起點最遠到哪（和 cli.reach 相同）；沒填就用平常的 5,000。
+   far 是最後放寬到的位置，倉庫很滿的帳號會超過 5,000 */
+function plan(odd, useGPU, few, stock) {
+  const reach = stock == null ? 5000 : Math.min(9000, 3 * stock + 1300), far = Math.max(6500, reach), more = "常見的種子，更後面的起點";
   const seg = (L, w, name) => L.map(([a, b]) => ({a, b, w, name})), a = "常見的種子", b = "其他種子";
   if (odd) return [...seg(HOT, [0, 9000], a), ...seg(REST, [0, 9000], b)];
-  if (useGPU) return [...seg(HOT, [0, 5000], a), ...seg(REST, [0, 5000], b)];
-  const usual = seg(HOT, [4500, 5000], a), front = seg(HOT, [0, 4510], a + "，前面的起點");
-  return [...(few ? [...front, ...usual] : [...usual, ...front]), ...seg(REST, [0, 5000], b)];
+  if (useGPU) return [...seg(HOT, [0, reach], a), ...(reach < far ? seg(HOT, [reach - 10, far], more) : []), ...seg(REST, [0, far], b)];
+  const usual = seg(HOT, [4500, 5000], a), low = few ? Math.min(4510, reach) : 4510, front = seg(HOT, [0, low], a + "，前面的起點");
+  return [...(few ? [...front, ...usual] : [...usual, ...front]), ...(low < 4510 ? seg(HOT, [low - 10, 4510], more) : []), ...seg(HOT, [4990, far], more), ...seg(REST, [0, far], b)];
 }
 
 /* ---------- 存在這個瀏覽器裡的資料 ---------- */
@@ -146,7 +148,7 @@ async function scanStart(q) {
 async function scan(J, source, text, odd, few, stock) {
   const kind = SOURCES.indexOf(source), cpuOnly = get("cpu", false), useGPU = !cpuOnly && !slowGPU && await gpuCheck();     /* 要在 prep 之前：它會載入範例 */
   const P = await prep(kind, text); if (P.bits < 44) throw new Error("線索太少，會出現很多個假種子，請再多抽幾顆");
-  const g = useGPU ? await gpu(P).catch(() => null) : null, segs = plan(odd, !!g, few), total = segs.reduce((x, y) => x + y.b - y.a, 0), key = JSON.stringify(["順序2", source, text, odd, !!g, few]);
+  const g = useGPU ? await gpu(P).catch(() => null) : null, segs = plan(odd, !!g, few, stock), total = segs.reduce((x, y) => x + y.b - y.a, 0), key = JSON.stringify(["順序3", source, text, odd, !!g, few, stock]);
   const saved = get("progress", {}); let done = saved.key === key ? saved.done : 0, next = done, hit = null, kept = 0, how = "顯示卡", lock = null; const n0 = done, open = new Set, t0 = performance.now();
   try { lock = await navigator.wakeLock?.request("screen") } catch {}
   const at = x => { for (const q of segs) { if (x < q.b - q.a) return {q, a: q.a + x, left: q.b - q.a - x}; x -= q.b - q.a } };
