@@ -392,9 +392,9 @@ def used(seed):
     return get
 
 
-KINDS = {"小壺普通": ("jar", "小壺的情景原石（600 暗痕，沒有「至 1.02」小字的）", 0),
-         "小壺": ("jar", "小壺的暗淡情景原石", 0), "收藏家": ("board", "收藏家的大型暗淡情景原石", 10),
-         "舊": ("board", "舊池大型原石", 5), "新": ("board", "新池大型原石", 5)}
+KINDS = {"小壺普通": ("jar", "小壺的普通新池「情景原石」（600 暗痕，沒有「至 1.02」小字的）", 0),
+         "小壺": ("jar", "小壺的深夜新池「暗淡情景原石」（1,800 暗痕，沒有「至 1.02」小字的）", 0), "收藏家": ("board", "收藏家的深夜新池「大型暗淡情景原石」（10 王證，沒有「至 1.02」小字的）", 10),
+         "舊": ("board", "收藏家的普通舊池「大型情景原石」（5 王證，有「至 1.02」小字的）", 5), "新": ("board", "收藏家的普通新池「大型情景原石」（5 王證，沒有「至 1.02」小字的）", 5)}
 
 
 def target_of(raw):
@@ -437,7 +437,7 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
         elif s[0] == "buy":
             stones += s[1]
             got = jar_at(seed, at, s[1])
-            steps.append({"type": "buy", "n": s[1], "source": "小壺普通", "at": at, "do": "在小壺第 1 頁，一次買 %d 顆普通的「情景原石」（600 暗痕，沒有「至 1.02」小字的），核對後關掉結果" % s[1],
+            steps.append({"type": "buy", "n": s[1], "source": "小壺普通", "at": at, "do": "在小壺第 1 頁，一次買 %d 顆普通新池「情景原石」（600 暗痕，沒有「至 1.02」小字的），核對後關掉結果" % s[1],
                           "expect": [x for x, _ in got[:3]]})
             at += sum(u for _, u in got) + jar
         steps[-1]["after"] = at
@@ -448,7 +448,7 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
     else:
         goal, n = deep_at(seed, end, t, 1)[0]
     steps.append({"type": "buy", "n": 1, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
-                  "at": t, "do": ("在小壺第 1 頁，" if end == "jar" else "在收藏家看板第 1 頁，") + "買 1 顆%s＝目標" % what,
+                  "at": t, "do": ("在小壺第 1 頁，" if end == "jar" else "在收藏家看板第 1 頁，") + "買 1 顆%s＝目標" % what.split("的", 1)[1],
                   "expect": [goal], "goal_text": goal, "final": True})
     return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "spins": spins, "jar": opens,
             "murk": stones * murk.PRICE + {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
@@ -465,7 +465,7 @@ def print_murk(a):
         print("\n== 目標 %s\n   %s，位置 %d：收藏家 %d 輪、小壺 %d 輪、開小壺 %d 次、%d 暗痕%s" % (
             r["goal"], r["what"], t, r["loops"], r["spins"], r["jar"], r["murk"], "、%d 王證" % r["sigil"] if r["sigil"] else "、不用王證"))
         for i, s in enumerate(r["steps"], 1):
-            print("%d. %s" % (i, s["do"]))
+            print("%d. %s%s" % (i, "★ 下一抽就是目標遺物！" if s.get("final") else "", s["do"]))
             for k, x in enumerate(s.get("expect", []), 1):
                 print("     %s應該是：%s" % ("" if s["n"] == 1 else "第 %d 顆" % k, x))
             if s.get("final") and s["n"] > 3:
