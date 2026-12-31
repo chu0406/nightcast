@@ -202,7 +202,7 @@ const R=rows($("#relics"),()=>source()||"小壺普通",()=>saveDraft());
 let draftTimer;function saveDraft(now){SCANNED=false;clearTimeout(draftTimer);const go=async()=>{DRAFT=(await api("draft",{relics:R.read(),source:source()})).id};if(now)return go();draftTimer=setTimeout(()=>go().catch(()=>{}),500)}
 /* 新池、舊池：遊戲裡沒有這兩個名稱，所以「至 1.02」的說明要一直留著 */
 const isOld=s=>s.endsWith("舊"),pool=s=>el("span",{className:"pool"+(isOld(s)?" old":""),textContent:isOld(s)?"舊池":"新池"}),marks=s=>{const k=kindOf(s);return [pool(s)," ",el("span",{className:"pool "+(k==="深夜"?"deep":"norm"),textContent:k})]};
-function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),5);srcSmall(true);note();saveDraft()}}),el("strong",{},name+" ",...marks(k)),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
+function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),5);srcSmall(true);note();saveDraft()}}),el("strong",{},name+" ",el("span",{style:"display:inline-block;white-space:nowrap"},...marks(k))),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
 const NEED=()=>source()==="小壺普通"?4:3;
 const srcSmall=on=>{$("#src").classList.toggle("one",on);$("#srcopen").hidden=!on};$("#srcopen").onclick=()=>srcSmall(false);
 function note(){const s=D.start,x=s&&(source().startsWith("小壺")?s-D.flip+D.jar:s);
