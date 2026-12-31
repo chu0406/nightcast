@@ -126,8 +126,8 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
 </main></div>
-<script src="engine.js?v=b2674be6"></script>
-<script src="api.js?v=8bb1ac73"></script>
+<script src="engine.js?v=09fe3c48"></script>
+<script src="api.js?v=8955e8bd"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
@@ -379,12 +379,12 @@ $("#adduser").onclick=()=>{$("#newuser").hidden=!$("#newuser").hidden;if(!$("#ne
 $("#newuser").onsubmit=e=>{e.preventDefault();act(async()=>{await api("wish/save",{wish:WISH});setUser((await api("user/add",{name:$("#uname").value})).name)})()};
 $("#shop").onclick=act(async()=>{await api("shop/save",{flip:+$("#flip").value,jar:+$("#jar").value});D.flip=+$("#flip").value;D.jar=+$("#jar").value;note();say("已儲存",true)});
 $("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="程式已結束，可以關掉這個分頁。"});
-async function showPhone(info){const b=$("#phonebox");if(!info.on){b.replaceChildren(el("p",{textContent:"手機連線已關閉。"}));return}
+async function showPhone(info){const b=$("#phonebox");document.querySelector("[data-tab=set]").textContent=info.on?"設定・手機連線中":"設定";if(!info.on){b.replaceChildren(el("p",{textContent:"手機連線已關閉。"}));return}
   const qr=qrcode(0,"M");qr.addData(info.urls[0]);qr.make();const q=el("div",{id:"qr",style:"margin-top:12px"});q.innerHTML=qr.createSvgTag({scalable:true});
   b.replaceChildren(q,el("p",{textContent:"手機連同一個 Wi-Fi，用相機掃 QR code 打開，再「加入主畫面」就能像 App 一樣用。網址等於鑰匙，不要給別人。"}),...info.urls.map((u,i)=>el("div",{className:"mut small",textContent:(i?"打不開時改用：":"網址：")+u})),
     el("button",{textContent:"關閉手機連線（舊網址會失效）",onclick:act(async()=>showPhone(await api("phone/stop")))}))}
 $("#phone").onclick=act(async()=>showPhone(await api("phone/start")));
-if(onPhone){$("#phonecard").hidden=$("#quitcard").hidden=true}else document.head.append(el("script",{src:"/qrcode.js"}));
+if(onPhone){$("#phonecard").hidden=$("#quitcard").hidden=true}else document.head.append(el("script",{src:"/qrcode.js",onload:act(async()=>{const i=await api("phone/info");if(i.on)await showPhone(i)})}));
 
 /* ---------- 簡體介面：畫面一律先產生繁體，顯示時才換，所以存的資料和計算都不受影響 ---------- */
 {

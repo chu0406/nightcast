@@ -43,16 +43,27 @@ FEW = 1300                 # 倉庫遺物少於這個數（粗估）就先找前
 SOURCES = ("小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜")   # core/scan.c 支援的原石
 
 
+def stamp(exe):
+    """(記錄檔, 目前原始碼的雜湊, 執行檔是不是用它編的)。不比時間：用 ZIP 覆蓋時，新原始碼的時間可能比舊執行檔早。"""
+    h = hashlib.sha256()
+    for p in sorted(x for x in CORE.iterdir() if x.suffix in (".c", ".h", ".m")):
+        h.update(p.name.encode() + b"\0" + p.read_bytes() + b"\0")
+    mark, key = exe.with_name(exe.name + ".sha256"), h.hexdigest()
+    return mark, key, exe.exists() and mark.exists() and mark.read_text() == key
+
+
 def build(name):
     """需要時編譯，回傳執行檔路徑。"""
     BIN.mkdir(exist_ok=True)
     exe, src = BIN / ("cli_" + name), CORE / (name + ".c")
-    if exe.exists() and exe.stat().st_mtime >= max(p.stat().st_mtime for p in CORE.iterdir()):
+    mark, key, fresh = stamp(exe)
+    if fresh:
         return str(exe)
     for native in ("-march=native", "-mcpu=native", None):
         cmd = ["cc", "-O3", "-pthread"] + ([native] if native else []) + [str(src), "-o", str(exe), "-lm"]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if not r.returncode:
+            mark.write_text(key)
             return str(exe)
     sys.exit("編譯失敗：\n" + r.stderr[-1500:])
 
@@ -284,7 +295,7 @@ def find(a):
 
 def locate(a):
     file, text, rows = relic_lines(a.file)
-    if any(l.strip().startswith("池") and "小壺" in l for l in text.splitlines()):
+    if source_of(text) == "小壺普通":
         _, out = run([build("jar"), "locate", seed_of(a.seed), 0, a.max, file])
         hits = [(int(p), "小壺普通", int(q) + a.jar) for _, _, p, q in (l.split() for l in out.splitlines() if l.startswith("AT"))]
     elif is_deep(text):

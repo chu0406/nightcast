@@ -9,13 +9,12 @@
 #include "jar.h"
 typedef struct { int mask, n, na[3], name[3][8]; } Goal;
 static int covers(const Goal *w, const int *n, int k) {        /* 每一格都要有一條符合，而且不能共用同一條 */
-  int used = 0;
+  int m[3] = {0};
   for (int i = 0; i < w->n; i++) {
-    int ok = 0;
-    for (int j = 0; j < k && !ok; j++) if (!(used >> j & 1)) for (int a = 0; a < w->na[i]; a++) if (n[j] == w->name[i][a]) { used |= 1 << j; ok = 1; break; }
-    if (!ok) return 0;
+    for (int j = 0; j < k; j++) for (int a = 0; a < w->na[i]; a++) if (n[j] == w->name[i][a]) { m[i] |= 1 << j; break; }
+    if (!m[i]) return 0;
   }
-  return 1;
+  return assign(m, w->n, 0);
 }
 #ifdef TOOL                       /* 網頁版把各個工具合成一個檔，main 改用別的名字（web/build.py） */
 #define main TOOL

@@ -90,10 +90,10 @@ int main(int argc, char **argv) {
     if (board && cut(a[o], (const int[]){100, 500, 400, 0}) == 2) continue;
     Deep d; deep_roll(a + o, board, &d);  /* 小壺也出同一顆，就只列小壺 */
     for (int k = 0; k < nt; k++) {
-      if (!(t[k].mask >> d.color & 1)) continue; int hit = 0, bad = 0, took = 0;
-      for (int w = 0; w < t[k].n; w++) for (int i = 0; i < d.n; i++) if (!(took >> i & 1) && ok[k][w][d.strong[i]][d.e[i]]) { took |= 1 << i; hit++; break; }
+      if (!(t[k].mask >> d.color & 1)) continue; int hit = 1, bad = 0, m[3] = {0};
+      for (int w = 0; w < t[k].n && hit; w++) { for (int i = 0; i < d.n; i++) m[w] |= ok[k][w][d.strong[i]][d.e[i]] << i; hit = m[w] != 0; }
       for (int i = 0; i < d.ns; i++) bad |= no[k][d.c[i]];
-      if (hit < t[k].n || bad) continue;
+      if (!hit || bad || !assign(m, t[k].n, 0)) continue;
       char tag[64]; snprintf(tag, 64, "HIT|%d|%s", k + 1, board ? "收藏家" : d.size == 3 ? "皆可" : "小壺"); show(tag, o, &d);
     }
   }

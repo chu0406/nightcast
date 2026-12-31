@@ -157,6 +157,12 @@ static int same(const R *g, const uint32_t *u) {
   int c, n[3]; roll(pool, u, &c, n);
   return has(n, g->name[0]) && has(n, g->name[1]) && has(n, g->name[2]);
 }
+/* 每一格要配到一條不同的詞條。m[i]：第 i 格可以用哪幾條（位元）。先配的那格可能占走別格唯一能用的，所以每種配法都要試 */
+static int assign(const int *m, int n, int used) {
+  if (!n) return 1;
+  for (int j = 0; j < 3; j++) if ((m[0] & ~used) >> j & 1 && assign(m + 1, n - 1, used | 1 << j)) return 1;
+  return 0;
+}
 static uint32_t *stream(uint32_t seed, uint32_t len) {
   uint32_t blocks = len / 624 + 1;
   uint32_t *a = malloc((size_t)blocks * 624 * 4);
