@@ -1,7 +1,7 @@
-/* ---------- 用手機拍：手機拍一張，這裡馬上跳出來並辨識。和照片輸入一樣，還在測試，網址加 ?photo=1 才看得到 ---------- */
+/* ---------- 用手機拍：手機拍一張，這裡馬上跳出來並辨識。在手機上直接用「拍照／選照片」就好，所以不顯示 ---------- */
 {
 const btn=el("button",{id:"cam",textContent:"用手機拍"}),shot=el("img",{id:"shot",alt:"手機傳來的照片",hidden:true,style:"display:block;max-width:330px;width:100%;border-radius:8px;margin-bottom:12px"});
-$("#photorow .photo").after(btn);$("#photorow").after(shot);
+btn.hidden=matchMedia("(hover:none) and (pointer:coarse)").matches&&Math.min(screen.width,screen.height)<600;$("#photorow .photo").after(btn);$("#photorow").after(shot);
 const KEY={get:()=>{try{return sessionStorage.cam}catch{}},put:v=>{try{v?sessionStorage.cam=v:delete sessionStorage.cam}catch{}}};
 let key=null,link=null,trouble="",box=null,line=Promise.resolve();const phones=new Set(),seen=new Map();
 const load=src=>new Promise((ok,no)=>document.head.append(el("script",{src,onload:ok,onerror:()=>no(new Error("載入失敗，請檢查網路"))})));
@@ -30,5 +30,5 @@ btn.onclick=act(async()=>{if(!window.qrcode)await load("qrcode.js");await join(K
     el("p",{className:"mut small",style:"margin:0 0 12px",textContent:"用手機相機掃 QR code，兩台連同一個 Wi-Fi。照片加密後直接傳到這台電腦，配對服務看不到。QR code 等於鑰匙，不要給別人。"}),
     el("div",{className:"row",style:"justify-content:flex-end"},el("button",{textContent:"中斷連線",onclick:()=>{leave();d.close()}}),el("button",{className:"go",textContent:"關閉",onclick:()=>d.close()})));
   d.onclose=()=>{d.remove();if(box===d)box=null};document.body.append(d);d.showModal();paint()});
-if(KEY.get()&&/[?&]photo=1/.test(location.search))join(KEY.get()).catch(()=>{});      // 重新整理後接回同一支手機
+if(KEY.get())join(KEY.get()).catch(()=>{});      // 重新整理後接回同一支手機
 }
