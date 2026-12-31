@@ -408,18 +408,12 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
     """不花王證補位置的路線。回傳可直接顯示的步驟、花費與下一個位置。"""
     end, what, sigil = KINDS[kind]
     get = used(seed)
-    ends = None
-    if kind == "小壺普通":                                  # 目標可以是同一次買的最後一顆，省掉一步
-        ends = murk.finals(get(max(t - 60, 0), 61), max(t - 60, 0), t, murk.STONE, 10)
-    elif kind == "小壺":                                    # 暗淡原石一顆 1,800，等於 3 顆普通的，最多 3 顆
-        b = max(t - 40, 0)
-        ends = murk.finals(run([build("deep"), "used", seed, b, 41])[1].strip(), b, t, 3 * murk.STONE, 3)
-    p = murk.plan(get, cur, t, end, flip, jar, tail, in_jar, {k: v for k, v in ends.items() if k >= cur} if ends else None)
+    p = murk.plan(get, cur, t, end, flip, jar, tail, in_jar)
     if p is None:
         return None
-    start, many = murk.walk(get, cur, p, flip, jar), p.pop()[1]
+    assert murk.walk(get, cur, p, flip, jar) == t
+    p.pop()                                               # 最後一步是單獨買目標，在下面另外加
     steps, stones, loops, spins, opens, at = [], 0, 0, 0, 0, cur
-    assert ends[start][1] == many if ends else start == t
     for i, s in enumerate(p):
         if s[0] == "board":
             at += flip
@@ -448,18 +442,16 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
             at += sum(u for _, u in got) + jar
         steps[-1]["after"] = at
     if kind == "小壺普通":
-        got = jar_at(seed, start, many)
+        goal, n = jar_at(seed, t, 1)[0]
     elif kind in ("新", "舊"):
-        got = [(dump(seed, kind == "舊", [t])[t], 4)]
+        goal, n = dump(seed, kind == "舊", [t])[t], 4
     else:
-        got = deep_at(seed, end, start, many)
-    goal, n = got[-1]
-    assert start + sum(u for _, u in got[:-1]) == t
-    steps.append({"type": "buy", "n": many, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
-                  "at": start, "do": ("在小壺第 1 頁，" if end == "jar" else "在收藏家看板第 1 頁，") + ("買 1 顆%s＝目標" % what if many == 1 else "一次買 %d 顆%s，最後 1 顆就是目標" % (many, what)),
-                  "expect": [x for x, _ in got[:3]] if many > 3 else [x for x, _ in got], "goal_text": goal, "final": True})
+        goal, n = deep_at(seed, end, t, 1)[0]
+    steps.append({"type": "buy", "n": 1, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
+                  "at": t, "do": ("在小壺第 1 頁，" if end == "jar" else "在收藏家看板第 1 頁，") + "買 1 顆%s＝目標" % what,
+                  "expect": [goal], "goal_text": goal, "final": True})
     return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "spins": spins, "jar": opens,
-            "murk": stones * murk.PRICE + many * {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
+            "murk": stones * murk.PRICE + {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
             "next": t + n + (jar if end == "jar" else flip), "in_jar": end == "jar", "kind": kind}
 
 

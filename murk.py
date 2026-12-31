@@ -23,25 +23,13 @@ def cost_spin(n):         # 小壺跑 n 輪
     return STEP + 2 * n
 
 
-def finals(used, base, target, extra, most):
-    """小壺的目標可以是同一次購買的最後一顆：{從哪個位置開始買: (多花的成本, 共幾顆)}。used 從 base 開始。"""
-    out, level = {target: (0, 1)}, [target]
-    for n in range(2, most + 1):
-        level = [p for p in range(max(base, level[0] - 9), level[-1]) if p + int(used[p - base]) in level]
-        if not level:
-            break
-        for p in level:
-            out.setdefault(p, (extra * (n - 1), n))
-    return out
-
-
-def rest(used, base, goals, jar, most):
-    """停在小壺列表時，從 base 之後的每個位置走到 goals 其中一個（位置: (額外成本, 顆數)）最省要怎麼走。
+def rest(used, base, goal, jar, most):
+    """停在小壺列表時，從 base 之後的每個位置走到 goal 最省要怎麼走。
     可以開小壺（+jar）、在小壺跑 1～most 輪（+4*jar）、買 1～10 顆（用掉的亂數 + jar）。
-    回傳 {位置: (成本, 下一步, 走到哪裡)}，下一步是 None 表示直接買目標。used 從 base 開始。"""
-    goal, out = max(goals), {}
+    回傳 {位置: (成本, 下一步, 走到哪裡)}，下一步是 None 表示到了。used 從 base 開始。"""
+    out = {}
     for p in range(goal, base - 1, -1):
-        best = (goals[p][0], None, p) if p in goals else None
+        best = (0, None, p) if p == goal else None
         moves = [(p + n * jar, cost_jar(n), ("jar", n)) for n in range(1, 8)]
         moves += [(p + n * LOOP * jar, cost_spin(n), ("spin", n)) for n in range(1, most + 1)]
         q = p
@@ -58,16 +46,15 @@ def rest(used, base, goals, jar, most):
     return out
 
 
-def plan(get_used, cur, target, end, flip=141, jar=69, tail=None, in_jar=False, ends=None):
+def plan(get_used, cur, target, end, flip=141, jar=69, tail=None, in_jar=False):
     """end：'jar'＝最後在小壺買，'board'＝最後在看板第 1 頁買。
     步驟：('board',) 打開看板第 1 頁、('loop', 輪數) 看板跑輪、('jar', 次數) 開小壺、('spin', 輪數) 小壺跑輪、
-    ('buy', 顆數, 位置)、('final', 顆數)。
-    ends 是 finals() 的結果；沒給就只買目標 1 顆。tail 沒給就從 TAILS 挑。
+    ('buy', 顆數, 位置)、('final',) 單獨買目標 1 顆。
+    tail 沒給就從 TAILS 挑。
     cur 是關掉結果後的位置；in_jar 表示現在就停在小壺列表。到不了回傳 None。"""
     goal = target - (flip if end == "board" else 0)      # 小壺階段結束時要在的位置
-    goals = ends if ends and end == "jar" else {goal: (0, 1)}
-    if in_jar and cur in goals:                          # 不用動，現在買就是
-        return [("final", goals[cur][1])]
+    if in_jar and cur == goal:                           # 不用動，現在買就是
+        return [("final",)]
     if goal < cur + jar:
         return None
     full, lap = LOOP * flip, LOOP * jar
@@ -77,7 +64,7 @@ def plan(get_used, cur, target, end, flip=141, jar=69, tail=None, in_jar=False, 
     def table(most, reach):
         if most not in tables:
             base = max(cur, goal - reach)
-            tables[most] = rest(get_used(base, goal - base + 100), base, goals, jar, most)
+            tables[most] = rest(get_used(base, goal - base + 100), base, goal, jar, most)
         return tables[most]
 
     def consider(t, p, inside, steps, cost):
@@ -122,11 +109,11 @@ def plan(get_used, cur, target, end, flip=141, jar=69, tail=None, in_jar=False, 
             out[-1] = (s[0], out[-1][1] + s[1])
         else:
             out.append(s)
-    return out + ([("board",)] if end == "board" else []) + [("final", goals[p][1])]
+    return out + ([("board",)] if end == "board" else []) + [("final",)]
 
 
 def walk(get_used, cur, steps, flip=141, jar=69):
-    """照步驟重算位置，回傳買最後一顆時的位置（用來驗算）。"""
+    """照步驟重算位置，回傳買目標時的位置（用來驗算）。"""
     p = cur
     for s in steps:
         if s[0] == "board":

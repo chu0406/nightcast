@@ -240,22 +240,13 @@ async function findAll(seed, pos, far) {
 
 /* ---------- 排路線（murk.py 與 cli.murk_route） ---------- */
 const SHORT = 20, TAILS = [5, 6, 7, 8, 9, 10];
-/* 小壺的目標可以是同一次購買的最後一顆：從哪個位置開始買 → [多花的成本, 共幾顆] */
-function finals(used, base, target, extra, most) {
-  const out = new Map([[target, [0, 1]]]); let level = [target];
-  for (let n = 2; n <= most; n++) {
-    const next = []; for (let p = Math.max(base, level[0] - 9); p < level.at(-1); p++) if (level.includes(p + +used[p - base])) next.push(p);
-    if (!next.length) break; level = next; for (const p of level) if (!out.has(p)) out.set(p, [extra * (n - 1), n]);
-  }
-  return out;
-}
 /* 每一步的成本和 murk.py 相同（整數），兩邊才會挑出同一條 */
 const MOVE = 10, STONE = 10, costJar = n => MOVE + 2 * (n - 1), costSpin = n => MOVE + 2 * n;
 /* 停在小壺列表時，每個位置最省要怎麼走到目標：位置 → [成本, 下一步, 走到哪裡] */
-function rest(used, base, goals, jar, most) {
-  const goal = Math.max(...goals.keys()), out = new Map;
+function rest(used, base, goal, jar, most) {
+  const out = new Map;
   for (let p = goal; p >= base; p--) {
-    let best = goals.has(p) ? [goals.get(p)[0], null, p] : null, q = p;
+    let best = p === goal ? [0, null, p] : null, q = p;
     const go = (to, cost, step) => { const o = out.get(to); if (o && (!best || cost + o[0] < best[0])) best = [cost + o[0], step, to] };
     for (let n = 1; n < 8; n++) go(p + n * jar, costJar(n), ["jar", n]);
     for (let n = 1; n <= most; n++) go(p + n * 4 * jar, costSpin(n), ["spin", n]);
@@ -264,13 +255,13 @@ function rest(used, base, goals, jar, most) {
   }
   return out;
 }
-/* 回傳 [步驟, 最後一次買幾顆] */
-function planRoute(used, cur, target, end, flip, jar, inJar, ends) {
-  const goal = target - (end === "board" ? flip : 0), full = 4 * flip, lap = 4 * jar, goals = ends && end === "jar" ? ends : new Map([[goal, [0, 1]]]);
-  if (inJar && goals.has(cur)) return [[], goals.get(cur)[1]];
+/* 回傳走到目標位置的步驟，之後只買目標 1 顆 */
+function planRoute(used, cur, target, end, flip, jar, inJar) {
+  const goal = target - (end === "board" ? flip : 0), full = 4 * flip, lap = 4 * jar;
+  if (inJar && cur === goal) return [];
   if (goal < cur + jar) return null;
   const tables = {}; let best = null;
-  const table = (most, reach) => { if (!tables[most]) { const base = Math.max(cur, goal - reach); tables[most] = rest(used(base, goal - base + 100), base, goals, jar, most) } return tables[most] };
+  const table = (most, reach) => { if (!tables[most]) { const base = Math.max(cur, goal - reach); tables[most] = rest(used(base, goal - base + 100), base, goal, jar, most) } return tables[most] };
   /* 走到 p 之後照表 t 走完。inside：人已經在小壺列表；不然要先開小壺 */
   const consider = (t, p, inside, steps, cost) => {
     if (inside) { const x = t.get(p); if (x && (!best || cost + x[0] < best[0])) best = [cost + x[0], steps, t, p]; return }
@@ -291,16 +282,13 @@ function planRoute(used, cur, target, end, flip, jar, inJar, ends) {
   if (!best) return null;
   const all = [...best[1]], t = best[2]; let p = best[3]; while (t.get(p)[1]) { all.push(t.get(p)[1]); p = t.get(p)[2] }
   const out = []; for (const s of all) if ((s[0] === "jar" || s[0] === "spin") && out.at(-1)?.[0] === s[0]) out[out.length - 1] = [s[0], out.at(-1)[1] + s[1]]; else out.push(s);      // 連續的合成一步
-  return [[...out, ...(end === "board" ? [["board"]] : [])], goals.get(p)[1]];
+  return end === "board" ? [...out, ["board"]] : out;
 }
 const KINDS = {"小壺普通": ["jar", "小壺的情景原石（600 暗痕，沒有「至 1.02」小字的）", 0, "小壺普通"], "小壺": ["jar", "小壺的暗淡情景原石", 0, "小壺深夜"], "收藏家": ["board", "收藏家的大型暗淡情景原石", 10, "收藏家深夜"], "舊": ["board", "舊池大型原石", 5, "收藏家舊"], "新": ["board", "新池大型原石", 5, "收藏家新"]};
 const targetOf = raw => { for (const k in KINDS) if (raw.endsWith(k)) return [+raw.slice(0, -k.length), k]; return [+raw, "新"] };
 async function routeOne(seed, used, cur, kind, t, inJar) {
-  const [end, what, sigil, source] = KINDS[kind], F = flip(), J = jar(); let ends = null;
-  if (kind === "小壺普通") { const b = Math.max(t - 60, 0); ends = finals((await run(["jar", "used", seed, b, 61])).out.trim(), b, t, STONE, 10) }
-  else if (kind === "小壺") { const b = Math.max(t - 40, 0); ends = finals((await run(["deep", "used", seed, b, 41])).out.trim(), b, t, 3 * STONE, 3) }
-  if (ends) for (const k of [...ends.keys()]) if (k < cur) ends.delete(k);
-  const plan = planRoute(used, cur, t, end, F, J, inJar, ends); if (!plan) return null; const [p, many] = plan;
+  const [end, what, sigil, source] = KINDS[kind], F = flip(), J = jar();
+  const p = planRoute(used, cur, t, end, F, J, inJar); if (!p) return null;
   const steps = []; let stones = 0, loops = 0, spins = 0, opens = 0, at = cur;
   for (const [i, s] of p.entries()) {
     if (s[0] === "board") { at += F; steps.push({type: "board", again: !i && !inJar}) }
@@ -310,10 +298,10 @@ async function routeOne(seed, used, cur, kind, t, inJar) {
     else { if (s[2] !== at) throw new Error("路線驗算不符"); stones += s[1]; const got = await jarAt(seed, at, s[1]); steps.push({type: "buy", n: s[1], source: "小壺普通", at, expect: got.slice(0, 3).map(x => x[0])}); at += got.reduce((x, y) => x + y[1], 0) + J }
     steps.at(-1).after = at;
   }
-  const got = kind === "小壺普通" ? await jarAt(seed, at, many) : kind === "新" || kind === "舊" ? [[await bigAt(seed, kind === "舊", at), 4]] : await deepAt(seed, end, at, many), [goal, n] = got.at(-1);
-  if (at + got.slice(0, -1).reduce((x, y) => x + y[1], 0) !== t) throw new Error("路線驗算不符");
-  steps.push({type: "buy", n: many, source, at, expect: got.slice(0, 3).map(x => x[0]), goal_text: goal, final: true});
-  return {steps, goal, what, loops, spins, jar: opens, murk: stones * 600 + many * ({"小壺普通": 600, "小壺": 1800}[kind] || 0), sigil, next: t + n + (end === "jar" ? J : F), in_jar: end === "jar"};
+  if (at !== t) throw new Error("路線驗算不符");
+  const [[goal, n]] = kind === "小壺普通" ? await jarAt(seed, at, 1) : kind === "新" || kind === "舊" ? [[await bigAt(seed, kind === "舊", at), 4]] : await deepAt(seed, end, at, 1);
+  steps.push({type: "buy", n: 1, source, at, expect: [goal], goal_text: goal, final: true});
+  return {steps, goal, what, loops, spins, jar: opens, murk: stones * 600 + ({"小壺普通": 600, "小壺": 1800}[kind] || 0), sigil, next: t + n + (end === "jar" ? J : F), in_jar: end === "jar"};
 }
 async function routeAll(seed, pos, inJar, codes) {
   const items = [...new Set(codes)].map(targetOf).sort((a, b) => a[0] - b[0]); if (!items.length) throw new Error("請先選想拿的遺物");
