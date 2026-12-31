@@ -11,6 +11,7 @@ Copyright (C) 2026 本專案作者
 | QR code 產生器（`data/qrcode.js`） | [qrcode-generator](http://www.d-project.com/)，Copyright (c) 2009 Kazuhiko Arase | MIT |
 | 網頁版照片辨識的模型（`docs/ocr/det.bin`、`rec.bin`、`chars.txt`，gzip 壓縮，內容未修改） | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) PP-OCRv3，ONNX 版取自 [RapidOCR](https://github.com/RapidAI/RapidOCR)（rapidocr-onnxruntime 1.2.3） | Apache-2.0 |
 | 網頁版的模型執行程式（`docs/ocr/ort.mjs`、`ort.bin`，後者為 gzip 壓縮的 wasm） | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1，Copyright (c) Microsoft Corporation | MIT |
+| 網頁版「用手機拍」的裝置連線（`docs/p2p/trystero.mjs`，用 esbuild 打包，內容未修改） | [trystero](https://github.com/dmotz/trystero) 0.27.1，Copyright (c) Dan Motzenbecker；內含 [@noble/secp256k1](https://github.com/paulmillr/noble-secp256k1)，Copyright (c) Paul Miller | MIT |
 | 深夜原石的抽獎結構與機率（數值參考，未使用其程式碼） | [tijmen/nightreign-relic-optimizer](https://github.com/tijmen/nightreign-relic-optimizer)、[dremary/Night-vassal](https://github.com/dremary/Night-vassal)；抽取順序為本專案在 PS5 上實測 | — |
 | 亂數演算法 | SFMT19937（Mutsuo Saito、Makoto Matsumoto），本專案自行實作 | — |
 

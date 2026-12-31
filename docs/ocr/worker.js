@@ -68,7 +68,8 @@ async function read(M, img, b) {
 }
 onmessage = async ({data: q}) => {
   try {
-    const M = await (ready ??= init().catch(e => { ready = null; throw e })), img = {width: q.width, height: q.height, data: new Uint8ClampedArray(q.data)}, out = [];
+    const M = await (ready ??= init().catch(e => { ready = null; throw e })); if (q.warm) return;      // 只先下載模型
+    const img = {width: q.width, height: q.height, data: new Uint8ClampedArray(q.data)}, out = [];
     postMessage({load: 100});
     for (const b of await detect(M, img)) { if (b.w < b.h * .8) continue; const t = await read(M, img, b); if (!t) continue;
       const [c, s] = b.u.map(Math.abs), w = b.w * c + b.h * s, h = b.w * s + b.h * c; out.push([t, (b.x - w / 2) / q.width, (b.y - h / 2) / q.height, w / q.width, h / q.height]) }

@@ -68,5 +68,5 @@ async function lines(b64, side = 1600) {
   const g = c.getContext("2d", {willReadFrequently: true}); g.imageSmoothingQuality = "high"; g.drawImage(pic, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data; if (!worker) start();
   return new Promise((ok, no) => { wait.set(++id, [ok, no]); worker.postMessage({id, width: c.width, height: c.height, data: d.buffer}, [d.buffer]) });
 }
-return {fromLines, lines, read: async q => fromLines(await lines(q.image), q.source), onload: f => { tell = f }};
+return {fromLines, lines, warm: () => { if (!worker) { start(); worker.postMessage({warm: true}) } }, read: async q => fromLines(await lines(q.image), q.source), onload: f => { tell = f }};
 })();

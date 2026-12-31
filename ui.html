@@ -165,7 +165,7 @@ function rows(box,src,changed){
   const make=(r={})=>{const k=()=>kindOf(src()),a=r.affixes||[],d=el("div",{className:"relic"});
     d.color=colorPick(r.color||"",changed);d.aff=[0,1,2].map(i=>field(k,a[i],changed,{doubt:(r.doubt||[])[i],hint:i?"沒有就留空":"第 1 條"}));d.thumb=r.thumb;
     const move=n=>()=>{const o=n<0?d.previousElementSibling:d.nextElementSibling;if(o){n<0?o.before(d):o.after(d);number();changed?.()}};
-    d.append(...[el("span",{className:"n"}),d.color,r.error&&el("div",{className:"err",textContent:r.error}),...d.aff,el("div",{className:"tools"},el("button",{textContent:"↑",title:"往前移",onclick:move(-1)}),el("button",{textContent:"↓",title:"往後移",onclick:move(1)}),el("button",{textContent:"✕",title:"刪除",onclick:()=>{d.remove();number();changed?.()}})),
+    d.append(...[el("span",{className:"n"}),d.color,...d.aff,el("div",{className:"tools"},el("button",{textContent:"↑",title:"往前移",onclick:move(-1)}),el("button",{textContent:"↓",title:"往後移",onclick:move(1)}),el("button",{textContent:"✕",title:"刪除",onclick:()=>{d.remove();number();changed?.()}})),r.error&&el("div",{className:"err",textContent:r.error}),
       r.thumb?.startsWith("data:image/jpeg;base64,")&&el("img",{src:r.thumb,alt:"照片"})].filter(Boolean));return d};
   const number=()=>[...box.children].forEach((d,i)=>d.firstChild.textContent=i+1);
   const read=()=>[...box.children].map(d=>({color:d.color.get(),affixes:d.aff.map(f=>f.get()),doubt:d.aff.map(f=>f.doubt()),thumb:d.thumb})).filter(r=>r.color||r.affixes.some(Boolean)||r.thumb);
