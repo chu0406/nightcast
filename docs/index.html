@@ -446,7 +446,7 @@ $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.len
   d.append(el("h2",{textContent:ok?"已複製，還差 ZIP 要給 AI":"請自己複製下面的文字"}),
     el("ol",{style:"padding-left:22px;margin:0 0 14px"},
       el("li",{},el("a",{href:ZIP,textContent:"下載 Nightcast ZIP"}),"，不用解壓縮。AI 要靠它計算，只貼文字不行。"),
-      el("li",{textContent:"用 AI 的網頁版開新對話，上傳 ZIP，貼上文字送出。抽到的遺物都填好了。目前只有免費版 Claude 測試通過。"}),
+      el("li",{},"用 AI 的網頁版開新對話，上傳 ZIP，貼上文字送出。抽到的遺物都填好了。目前只有",el("a",{href:"https://claude.ai/new",target:"_blank",rel:"noopener",textContent:"免費版 Claude"}),"測試通過。"),
       el("li",{textContent:`AI 找到後，回到這裡按最上面的「${SES.seed?"修改":"我已經知道種子"}」，填入種子和位置，選「${stop()}」，再按「套用」。`}),
       el("li",{textContent:"接著就能在這裡選遺物、排路線。"})),
     el("p",{className:"mut small",style:"margin:0 0 6px",textContent:"AI 要算幾十秒到十幾分鐘，看運氣。電腦或較快的手機，直接按「開始找種子」通常更快。"}),
