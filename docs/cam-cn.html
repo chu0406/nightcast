@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><title>Nightcast 拍照</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<!-- 由 web/build.py 从 web/cam.html 产生，请不要直接改 docs/ 里的档。SPDX-License-Identifier: GPL-3.0-only -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f3ef,#131419);--card:light-dark(#fff,#1d1f26);--fg:light-dark(#1d1f25,#e9e9ec);--mut:light-dark(#666a74,#9ca0ab);--line:light-dark(#dcdbd4,#353844);--acc:light-dark(#3b5bdb,#7b93ff);--on:light-dark(#fff,#10121a);--warn:light-dark(#b54708,#f3a45c);--ok:light-dark(#177245,#5fd39a)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:520px;padding:20px 16px 40px;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+#state{margin:0 0 14px;color:var(--mut)}#state.on{color:var(--ok);font-weight:600}#state.bad{color:var(--warn)}
+label{display:block;text-align:center;cursor:pointer}label input{position:absolute;opacity:0;width:1px;height:1px}
+#shoot{background:var(--acc);color:var(--on);border-radius:14px;padding:26px;font-size:24px;font-weight:700}#album{color:var(--acc);padding:14px}
+label:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.shot{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px}
+.shot img{width:96px;height:72px;object-fit:cover;border-radius:6px}.shot div{white-space:pre-line;font-size:15px;line-height:1.5}.shot.bad div{color:var(--warn)}
+</style></head><body>
+<p id="state" role="status">连接电脑中…</p>
+<div id="main" hidden><label id="shoot">拍照<input type="file" accept="image/*" capture="environment"></label><label id="album">从相簿选<input type="file" accept="image/*" multiple></label></div>
+<div id="shots"></div>
+<script type="module">
+const $=s=>document.querySelector(s),key=location.hash.slice(1),shots=new Map();
+const say=(text,cls="")=>{$("#state").textContent=text;$("#state").className=cls};
+let link=null,pc=null,opened=0,moving=false,P2P;
+function mark(s,text,bad){s.box.lastChild.textContent=text;s.box.classList.toggle("bad",!!bad)}
+/* 还没有结果的都再传一次，电脑会略过收过的 */
+function flush(){if(pc)for(const [id,s] of shots)if(s.blob&&!s.done&&s.to!==pc){s.to=pc;mark(s,"传送中…");link.pic.send(s.blob,{target:pc,metadata:{id}}).catch(()=>{s.to=null})}}
+function join(){opened=Date.now();const l=link=P2P.open(key);
+  l.hi.onMessage((_,{peerId})=>{if(l!==link)return;pc=peerId;say("已连上电脑","on");flush()});
+  l.note.onMessage(m=>{const s=shots.get(m.id);if(!s||s.done)return;mark(s,m.text,m.bad);if(m.done){s.done=true;s.blob=null}});
+  l.room.onPeerLeave(({peerId})=>{if(l===link&&peerId===pc)again()});
+  l.room.onError(e=>{if(l!==link||pc)return;if(e.code==="relay-failed")say("连不到配对服务，请检查网路。会自动再试","bad");if(e.code==="peer-connect-failed")say("找到电脑了，但连不起来。请确认两台在同一个 Wi-Fi，并关掉 VPN","bad")})}
+async function again(){if(moving)return;moving=true;pc=null;for(const s of shots.values())s.to=null;if(!$("#state").classList.contains("bad"))say("重新连接电脑中…");
+  try{await Promise.race([link.room.leave(),new Promise(ok=>setTimeout(ok,1000))])}catch{}join();moving=false}
+/* 开相机或锁屏幕时，手机会停掉这一页，回来要确认还连著 */
+async function check(){if(document.hidden||!link||moving)return;const l=link;if(!pc){if(Date.now()-opened>4000)again();return}
+  const ok=await Promise.race([l.room.ping(pc).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),3000))]);if(!ok&&l===link&&!document.hidden)again()}
+document.addEventListener("visibilitychange",()=>setTimeout(check,300));addEventListener("online",()=>setTimeout(check,300));
+setInterval(()=>{if(document.hidden||!link||pc||Date.now()-opened<20000)return;if(!$("#state").classList.contains("bad"))say("连不到电脑。请确认电脑的网页还开著，两台在同一个 Wi-Fi","bad");again()},2000);
+/* 在手机先转正、缩小成 JPEG：电脑的 Chrome、Edge 打不开 iPhone 的 HEIC */
+async function jpeg(file){const img=new Image(),url=URL.createObjectURL(file);try{img.src=url;await img.decode();
+  const k=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  const b=await new Promise(ok=>c.toBlob(ok,"image/jpeg",.9));c.width=c.height=0;if(!b)throw 0;return b}finally{URL.revokeObjectURL(url)}}
+let line=Promise.resolve();
+for(const i of document.querySelectorAll("input"))i.onchange=()=>{const files=[...i.files].sort((a,b)=>a.name.localeCompare(b.name,"en",{numeric:true}));i.value="";
+  for(const f of files)line=line.then(async()=>{const box=document.createElement("div"),img=document.createElement("img"),s={box};img.alt="";box.className="shot";box.append(img,document.createElement("div"));$("#shots").prepend(box);mark(s,"处理中…");
+    const id=crypto.randomUUID();shots.set(id,s);
+    try{s.blob=await jpeg(f);img.src=URL.createObjectURL(s.blob);mark(s,pc?"传送中…":"连上电脑后会自动传");flush()}catch{s.done=true;mark(s,"这张照片的格式打不开，请改按“拍照”",true)}})};
+try{P2P=await import("./p2p/link.js?v=ef833b14");if(!P2P.goodKey(key))say("请在电脑的 Nightcast 按“用手机拍”，再扫 QR code","bad");else{$("#main").hidden=false;join()}}
+catch(e){console.error(e);say("这个浏览器版本太旧，或网路不通。请更新后再试","bad")}
+</script></body></html>

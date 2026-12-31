@@ -1,4 +1,4 @@
-const OCR_VER = "9717b907";
+const OCR_VER = "2dee86af", P2P_VER = "ef833b14";
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* 把照片辨識出的文字行對應成遺物，是 ocr.py 的 JavaScript 版。 */
 const PHOTO = (() => {
@@ -69,7 +69,7 @@ async function lines(b64, side = 1600) {
   const g = c.getContext("2d", {willReadFrequently: true}); g.imageSmoothingQuality = "high"; g.drawImage(pic, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data; if (!worker) start();
   return new Promise((ok, no) => { wait.set(++id, [ok, no]); worker.postMessage({id, width: c.width, height: c.height, data: d.buffer}, [d.buffer]) });
 }
-return {fromLines, lines, read: async q => fromLines(await lines(q.image), q.source), onload: f => { tell = f }};
+return {fromLines, lines, warm: () => { if (!worker) { start(); worker.postMessage({warm: true}) } }, read: async q => fromLines(await lines(q.image), q.source), onload: f => { tell = f }};
 })();
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* 網頁版的後端：和 app.py 的 api() 提供一樣的功能，但全部在瀏覽器裡算。畫面由 build.py 直接取自 ui.html。
