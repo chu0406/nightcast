@@ -335,7 +335,7 @@ function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:
   if(s.type==="loop"||s.type==="spin")return [h(s.type==="spin"?"留在小壺，跑 ":"在收藏家跑 ",b(num(s.n)+" 輪")),p(`從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 ${num(s.n)} 次。`),p("最後手動按一下 R1，回到第 1 頁。"),p("按鍵精靈只要設長按 R1 的次數，最後那一下自己按，不能漏。")];
   if(s.type==="jar")return s.again?[h("離開小壺再打開，共 ",b(s.n+" 次")),p("只打開商品列表，不要買東西。最後一次停在商品列表。")]:[h("離開看板，打開小壺 ",b(s.n+" 次")),p(s.n>1?"每次打開商品列表就離開，不要買東西。最後一次停在商品列表。":"停在商品列表。")];
   const shop=SRC.find(x=>x[0]===s.source),what=shop[1].split("・")[1];
-  return [h(s.final&&s.n<2?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`),...(s.final&&s.n>1?[el("p",{},"最後一顆（第 ",b(s.n)," 顆）就是目標，要一次買齊，不能分開買。")]:[])]}
+  return [h(s.final&&s.n<2?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺第 1 頁":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`),...(s.final&&s.n>1?[el("p",{},"最後一顆（第 ",b(s.n)," 顆）就是目標，要一次買齊，不能分開買。")]:[])]}
 function drawRun(){const box=$("#run"),r=SES.route;
   if(!r){box.replaceChildren(el("div",{className:"card"},el("p",{className:"mut",textContent:"還沒有路線。到「選遺物」勾選想拿的，再按「排路線」。"}),el("button",{className:"go",textContent:"去選遺物",onclick:()=>show("pick")})));return}
   const at=SES.at||0,s=r.steps[at],list=el("div",{className:"card list",style:"padding:10px"});let g=-1;

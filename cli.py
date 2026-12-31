@@ -443,7 +443,7 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
         elif s[0] == "buy":
             stones += s[1]
             got = jar_at(seed, at, s[1])
-            steps.append({"type": "buy", "n": s[1], "source": "小壺普通", "at": at, "do": "一次買 %d 顆普通的「情景原石」（小壺，600 暗痕，沒有「至 1.02」小字的），核對後關掉結果" % s[1],
+            steps.append({"type": "buy", "n": s[1], "source": "小壺普通", "at": at, "do": "在小壺第 1 頁，一次買 %d 顆普通的「情景原石」（600 暗痕，沒有「至 1.02」小字的），核對後關掉結果" % s[1],
                           "expect": [x for x, _ in got[:3]]})
             at += sum(u for _, u in got) + jar
         steps[-1]["after"] = at
@@ -456,7 +456,7 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
     goal, n = got[-1]
     assert start + sum(u for _, u in got[:-1]) == t
     steps.append({"type": "buy", "n": many, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
-                  "at": start, "do": "買 1 顆%s＝目標" % what if many == 1 else "一次買 %d 顆%s，最後 1 顆就是目標" % (many, what),
+                  "at": start, "do": ("在小壺第 1 頁，" if end == "jar" else "在收藏家看板第 1 頁，") + ("買 1 顆%s＝目標" % what if many == 1 else "一次買 %d 顆%s，最後 1 顆就是目標" % (many, what)),
                   "expect": [x for x, _ in got[:3]] if many > 3 else [x for x, _ in got], "goal_text": goal, "final": True})
     return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "spins": spins, "jar": opens,
             "murk": stones * murk.PRICE + many * {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
