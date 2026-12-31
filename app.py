@@ -477,12 +477,14 @@ def ocr_tool():
     if not MAC:
         raise RuntimeError("照片辨識目前只支援 Mac")
     exe, src = BIN / "ocr", CORE / "ocr.m"
-    if not exe.exists() or exe.stat().st_mtime < src.stat().st_mtime:
+    mark, key, fresh = cli.stamp(exe)
+    if not fresh:
         BIN.mkdir(exist_ok=True)
         r = subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "Vision",
                             str(src), "-o", str(exe)], capture_output=True, text=True)
         if r.returncode:
             raise RuntimeError("照片辨識編譯失敗：\n" + r.stderr[-1500:])
+        mark.write_text(key)
     return exe
 
 
@@ -549,7 +551,7 @@ class Phone:
         c = cls.config()
         if not cls.server:
             cls.server = ThreadingHTTPServer(("0.0.0.0", 8766), PhoneHandler)
-            cls.server.key = c["key"]
+            cls.server.key, cls.server.token = c["key"], secrets.token_hex(16)      # 手機另外用一組，關閉後舊頁面就失效
             threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         c["on"] = True
         USER.mkdir(exist_ok=True)
@@ -650,6 +652,9 @@ class Handler(BaseHTTPRequestHandler):
     def local(self):
         return self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost")
 
+    def token(self):
+        return TOKEN
+
     def do_GET(self):
         if self.local() and self.path == "/qrcode.js":
             return self.reply(200, (ROOT / "data" / "qrcode.js").read_bytes(), "text/javascript")
@@ -658,11 +663,11 @@ class Handler(BaseHTTPRequestHandler):
         self.page()
 
     def page(self):
-        page = (ROOT / "ui.html").read_text("utf-8").replace("__TOKEN__", TOKEN)
+        page = (ROOT / "ui.html").read_text("utf-8").replace("__TOKEN__", self.token())
         self.reply(200, page.encode("utf-8"), "text/html")
 
     def do_POST(self):
-        if not self.local() or self.headers.get("X-Token") != TOKEN:
+        if not self.local() or self.headers.get("X-Token") != self.token():
             return self.reply(403, b"{}")
         try:
             size = int(self.headers.get("Content-Length", 0))
@@ -686,10 +691,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class PhoneHandler(Handler):
-    """手機用：頁面要有正確密鑰，之後的請求靠頁面內的 TOKEN。"""
+    """手機用：頁面要有正確密鑰，之後的請求靠頁面內的 token（和電腦的不同）。"""
 
     def local(self):
         return True
+
+    def token(self):
+        return self.server.token
 
     def do_GET(self):
         base = "/" + self.server.key + "/"
@@ -731,6 +739,7 @@ def main():
     if Phone.config().get("on"):
         try:
             Phone.start()
+            print("手機連線開著，同一個 Wi-Fi 的手機可以連入。要關閉請到「設定」。")
         except OSError as e:
             print("手機連線沒有開啟：", e)
     try:

@@ -371,12 +371,12 @@ $("#adduser").onclick=()=>{$("#newuser").hidden=!$("#newuser").hidden;if(!$("#ne
 $("#newuser").onsubmit=e=>{e.preventDefault();act(async()=>{await api("wish/save",{wish:WISH});setUser((await api("user/add",{name:$("#uname").value})).name)})()};
 $("#shop").onclick=act(async()=>{await api("shop/save",{flip:+$("#flip").value,jar:+$("#jar").value});D.flip=+$("#flip").value;D.jar=+$("#jar").value;note();say("已儲存",true)});
 $("#quit").onclick=act(async()=>{await api("quit");document.body.textContent="程式已結束，可以關掉這個分頁。"});
-async function showPhone(info){const b=$("#phonebox");if(!info.on){b.replaceChildren(el("p",{textContent:"手機連線已關閉。"}));return}
+async function showPhone(info){const b=$("#phonebox");document.querySelector("[data-tab=set]").textContent=info.on?"設定・手機連線中":"設定";if(!info.on){b.replaceChildren(el("p",{textContent:"手機連線已關閉。"}));return}
   const qr=qrcode(0,"M");qr.addData(info.urls[0]);qr.make();const q=el("div",{id:"qr",style:"margin-top:12px"});q.innerHTML=qr.createSvgTag({scalable:true});
   b.replaceChildren(q,el("p",{textContent:"手機連同一個 Wi-Fi，用相機掃 QR code 打開，再「加入主畫面」就能像 App 一樣用。網址等於鑰匙，不要給別人。"}),...info.urls.map((u,i)=>el("div",{className:"mut small",textContent:(i?"打不開時改用：":"網址：")+u})),
     el("button",{textContent:"關閉手機連線（舊網址會失效）",onclick:act(async()=>showPhone(await api("phone/stop")))}))}
 $("#phone").onclick=act(async()=>showPhone(await api("phone/start")));
-if(onPhone){$("#phonecard").hidden=$("#quitcard").hidden=true}else document.head.append(el("script",{src:"/qrcode.js"}));
+if(onPhone){$("#phonecard").hidden=$("#quitcard").hidden=true}else document.head.append(el("script",{src:"/qrcode.js",onload:act(async()=>{const i=await api("phone/info");if(i.on)await showPhone(i)})}));
 
 (async()=>{for(const s of document.querySelectorAll("section"))s.hidden=true;let d;try{d=await api("init")}catch(e){if(ME==="我")return say(e.message);ME="我";d=await api("init")}
   D=d;WISH=d.wish||{bad:[],goals:[example()]};if(!d.wish)await api("wish/save",{wish:WISH});SES=d.session||{};$("#user").replaceChildren(...d.users.map(u=>el("option",{textContent:u,value:u})));$("#user").value=ME;$("#flip").value=d.flip;$("#jar").value=d.jar;$("#photorow").hidden=!d.ocr;

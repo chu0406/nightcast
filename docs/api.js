@@ -101,13 +101,14 @@ async function prep(kind, text) {
 async function verify(seed, pos) { const E = await main; E.take(); const n = E.X.verify(seed, pos); return n ? {n, shape: E.take().trim().split(" ").filter(Boolean)} : null }
 
 /* ---------- 顯示卡：每個種子算出亂數，用 C 程式排好的條件從最嚴格的開始篩 ---------- */
+const KEEP = 4096;      // 顯示卡一批最多記幾個候選，超過就切小重算
 const WGSL = `
 struct Job { seed: u32, lo: u32, hi: u32, nc: u32, lag: u32, blocks: u32, p0: u32, p1: u32 }
 struct Con { off: u32, k: u32, lo: array<u32, 3>, w: array<u32, 3> }
 @group(0) @binding(0) var<uniform> job: Job;
 @group(0) @binding(1) var<storage, read> con: array<Con>;
 @group(0) @binding(2) var<storage, read_write> count: atomic<u32>;
-@group(0) @binding(3) var<storage, read_write> found: array<vec2u, 512>;
+@group(0) @binding(3) var<storage, read_write> found: array<vec2u, ${KEEP}>;
 var<private> st: array<vec4u, 156>;
 fn at(i: u32) -> u32 { return st[(i >> 2u) % 156u][i & 3u]; }
 fn inside(i: u32, x: u32) -> bool {
@@ -143,7 +144,7 @@ fn inside(i: u32, x: u32) -> bool {
       if (!ok[l] || i < first || i > last) { continue; }
       let o = i - off; var good = true;
       for (var n = 1u; n < job.nc; n++) { if (!inside(n, at(o + con[n].off))) { good = false; break; } }
-      if (good) { let h = atomicAdd(&count, 1u); if (h < 512u) { found[h] = vec2u(seed, o); } }
+      if (good) { let h = atomicAdd(&count, 1u); if (h < ${KEEP}u) { found[h] = vec2u(seed, o); } }
     }
   }
 }`;
@@ -151,7 +152,7 @@ async function gpu(P) {
   const ad = await navigator.gpu?.requestAdapter({powerPreference: "high-performance"}); if (!ad) return null;
   const D = await ad.requestDevice(), U = GPUBufferUsage, mk = (size, usage) => D.createBuffer({size, usage});
   const mod = D.createShaderModule({code: WGSL}), info = await mod.getCompilationInfo(), bad = info.messages.find(m => m.type === "error"); if (bad) throw new Error(bad.message);
-  const u = mk(32, U.UNIFORM | U.COPY_DST), cb = mk(P.cons.byteLength, U.STORAGE | U.COPY_DST), n = mk(4, U.STORAGE | U.COPY_DST | U.COPY_SRC), h = mk(4096, U.STORAGE | U.COPY_SRC), rd = mk(4100, U.MAP_READ | U.COPY_DST);
+  const u = mk(32, U.UNIFORM | U.COPY_DST), cb = mk(P.cons.byteLength, U.STORAGE | U.COPY_DST), n = mk(4, U.STORAGE | U.COPY_DST | U.COPY_SRC), h = mk(8 * KEEP, U.STORAGE | U.COPY_SRC), rd = mk(4 + 8 * KEEP, U.MAP_READ | U.COPY_DST);
   D.queue.writeBuffer(cb, 0, P.cons);
   const pipe = await D.createComputePipelineAsync({layout: "auto", compute: {module: mod, entryPoint: "main"}});
   const bind = D.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [u, cb, n, h].map((buffer, binding) => ({binding, resource: {buffer}}))});
@@ -159,9 +160,12 @@ async function gpu(P) {
   api.run = async (seed, count, lo, hi) => {
     D.queue.writeBuffer(u, 0, new Uint32Array([seed, lo, hi, P.nc, lag, ((hi + P.tot) >> 2) + lag + 1, 0, 0])); D.queue.writeBuffer(n, 0, new Uint32Array([0]));
     const e = D.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(count / 64); p.end();
-    e.copyBufferToBuffer(n, 0, rd, 0, 4); e.copyBufferToBuffer(h, 0, rd, 4, 4096); D.queue.submit([e.finish()]);
+    e.copyBufferToBuffer(n, 0, rd, 0, 4); e.copyBufferToBuffer(h, 0, rd, 4, 8 * KEEP); D.queue.submit([e.finish()]);
     await rd.mapAsync(GPUMapMode.READ); const v = new Uint32Array(rd.getMappedRange().slice(0)); rd.unmap(); if (api.dead) throw new Error("顯示卡中斷");
-    const o = []; for (let i = 0; i < Math.min(v[0], 512); i++) o.push([v[1 + 2 * i], v[2 + 2 * i]]); return o };
+    if (v[0] > KEEP) {      /* 記不下：丟掉的可能就是正確答案，所以切成兩半重算。先切種子，剩 64 個就切位置 */
+      const half = Math.ceil(count / 128) * 64, mid = Math.floor((lo + hi) / 2); if (count <= 64 && lo >= hi) throw new Error("候選太多");
+      return count > 64 ? [...await api.run(seed, half, lo, hi), ...await api.run(seed + half, count - half, lo, hi)] : [...await api.run(seed, count, lo, mid), ...await api.run(seed, count, mid + 1, hi)] }
+    const o = []; for (let i = 0; i < v[0]; i++) o.push([v[1 + 2 * i], v[2 + 2 * i]]); return o };
   return api;
 }
 /* 用一組已知答案測顯示卡，算不對就改用處理器，免得漏掉種子 */
