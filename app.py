@@ -421,7 +421,7 @@ def route_all(seed, pos, in_jar, codes):
     items = sorted((cli.target_of(c)[::-1] for c in dict.fromkeys(codes)), key=lambda x: x[0])
     if not items:
         raise ValueError("請先選想拿的遺物")
-    steps, cur, murk_sum, sigil, loops, goals = [], pos, 0, 0, 0, []
+    steps, cur, murk_sum, sigil, loops, spins, goals = [], pos, 0, 0, 0, 0, []
     for k, (t, kind) in enumerate(items):
         r = cli_call(cli.murk_route, seed, cur, kind, t, flip_cost(), jar_cost(), None, in_jar)
         if not r:
@@ -431,8 +431,8 @@ def route_all(seed, pos, in_jar, codes):
         steps[-1]["next"], steps[-1]["in_jar"] = r["next"], r["in_jar"]
         goals.append({"code": "%d%s" % (t, "" if kind == "新" else kind), "text": r["goal"], "what": r["what"], "pos": t})
         cur, in_jar = r["next"], r["in_jar"]
-        murk_sum, sigil, loops = murk_sum + r["murk"], sigil + r["sigil"], loops + r["loops"]
-    return {"steps": steps, "goals": goals, "murk": murk_sum, "sigil": sigil, "loops": loops, "from": pos}
+        murk_sum, sigil, loops, spins = murk_sum + r["murk"], sigil + r["sigil"], loops + r["loops"], spins + r["spins"]
+    return {"steps": steps, "goals": goals, "murk": murk_sum, "sigil": sigil, "loops": loops, "spins": spins, "from": pos}
 
 
 def locate(source, seed, start, stop, relics, bought, expect):
@@ -463,6 +463,8 @@ def locate(source, seed, start, stop, relics, bought, expect):
         if expect is not None:
             r["off"] = expect - p
             r["pages"] = (expect - p) // flip if (expect - p) % flip == 0 else None
+            if r["pages"] is None and (expect - p) % jar == 0 and abs(expect - p) <= murk.SHORT * murk.LOOP * jar:
+                r["pages"], r["jar"] = (expect - p) // jar, True          # 在小壺少翻或多翻（或少開、多開）
         out.append(r)
     if expect is not None:
         out.sort(key=lambda r: (r["pages"] is None, abs(r["off"])))

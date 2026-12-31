@@ -410,15 +410,15 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
     get = used(seed)
     ends = None
     if kind == "小壺普通":                                  # 目標可以是同一次買的最後一顆，省掉一步
-        ends = murk.finals(get(max(t - 60, 0), 61), max(t - 60, 0), t, 1, 10)
+        ends = murk.finals(get(max(t - 60, 0), 61), max(t - 60, 0), t, murk.STONE, 10)
     elif kind == "小壺":                                    # 暗淡原石一顆 1,800，等於 3 顆普通的，最多 3 顆
         b = max(t - 40, 0)
-        ends = murk.finals(run([build("deep"), "used", seed, b, 41])[1].strip(), b, t, 3, 3)
+        ends = murk.finals(run([build("deep"), "used", seed, b, 41])[1].strip(), b, t, 3 * murk.STONE, 3)
     p = murk.plan(get, cur, t, end, flip, jar, tail, in_jar, {k: v for k, v in ends.items() if k >= cur} if ends else None)
     if p is None:
         return None
     start, many = murk.walk(get, cur, p, flip, jar), p.pop()[1]
-    steps, stones, loops, opens, at = [], 0, 0, 0, cur
+    steps, stones, loops, spins, opens, at = [], 0, 0, 0, 0, cur
     assert ends[start][1] == many if ends else start == t
     for i, s in enumerate(p):
         if s[0] == "board":
@@ -428,11 +428,15 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
         elif s[0] == "loop":
             loops += s[1]
             at += s[1] * murk.LOOP * flip
-            steps.append({"type": "loop", "n": s[1], "do": "跑 %d 輪：從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 %d 次；最後手動按一下 R1，回到第 1 頁" % (s[1], s[1])})
+            steps.append({"type": "loop", "n": s[1], "do": "在收藏家看板跑 %d 輪：從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 %d 次；最後手動按一下 R1，回到第 1 頁" % (s[1], s[1])})
+        elif s[0] == "spin":
+            spins += s[1]
+            at += s[1] * murk.LOOP * jar
+            steps.append({"type": "spin", "n": s[1], "do": "留在小壺，跑 %d 輪：從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 %d 次；最後手動按一下 R1，回到第 1 頁" % (s[1], s[1])})
         elif s[0] == "jar":
             opens += s[1]
             at += s[1] * jar
-            here = in_jar if i == 0 else p[i - 1][0] == "buy"
+            here = in_jar if i == 0 else p[i - 1][0] in ("buy", "spin")
             steps.append({"type": "jar", "n": s[1], "again": here, "do": ("離開小壺再重新打開，共 %d 次，最後停在小壺列表" if here else
                                  "離開看板，打開小壺商品列表 %d 次，最後停在小壺列表" if s[1] == 1 else
                                  "離開看板，打開小壺商品列表再離開，總共打開 %d 次，最後一次停在小壺列表") % s[1]})
@@ -454,7 +458,7 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
     steps.append({"type": "buy", "n": many, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
                   "at": start, "do": "買 1 顆%s＝目標" % what if many == 1 else "一次買 %d 顆%s，最後 1 顆就是目標" % (many, what),
                   "expect": [x for x, _ in got[:3]] if many > 3 else [x for x, _ in got], "goal_text": goal, "final": True})
-    return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "jar": opens,
+    return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "spins": spins, "jar": opens,
             "murk": stones * murk.PRICE + many * {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
             "next": t + n + (jar if end == "jar" else flip), "in_jar": end == "jar", "kind": kind}
 
@@ -466,8 +470,8 @@ def print_murk(a):
         r = murk_route(seed, cur, kind, t, a.flip, a.jar, a.tail, in_jar)
         if not r:
             sys.exit("從 %d 到不了 %s（太近或已經過了）" % (cur, raw))
-        print("\n== 目標 %s\n   %s，位置 %d：%d 輪、開小壺 %d 次、%d 暗痕%s" % (
-            r["goal"], r["what"], t, r["loops"], r["jar"], r["murk"], "、%d 王證" % r["sigil"] if r["sigil"] else "、不用王證"))
+        print("\n== 目標 %s\n   %s，位置 %d：收藏家 %d 輪、小壺 %d 輪、開小壺 %d 次、%d 暗痕%s" % (
+            r["goal"], r["what"], t, r["loops"], r["spins"], r["jar"], r["murk"], "、%d 王證" % r["sigil"] if r["sigil"] else "、不用王證"))
         for i, s in enumerate(r["steps"], 1):
             print("%d. %s" % (i, s["do"]))
             for k, x in enumerate(s.get("expect", []), 1):
