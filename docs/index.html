@@ -128,7 +128,7 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
 </section>
 </main></div>
 <script src="engine.js?v=744ccc2f"></script>
-<script src="api.js?v=c5a741ae"></script>
+<script src="api.js?v=31b6a4e8"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
@@ -335,13 +335,13 @@ const likely=f=>{const p=f.filter(x=>x.pages!=null&&Math.abs(x.pages)<=400),miss
 async function plan(codes){const r=await api("route",{seed:SES.seed,pos:SES.pos,in_jar:!!SES.in_jar,codes});r.in_jar=!!SES.in_jar;await setSes({...SES,route:r,at:0},true);PICK.clear();FIX=false;drawHits();show("run")}
 
 /* ---------- 3 跑路線：一次只看一步 ---------- */
-const brief=s=>s.final?s.n>1?`買 ${s.n} 顆，最後 1 顆是目標`:"買目標":s.type==="board"?s.again?"重新打開收藏家看板":"打開收藏家看板":s.type==="loop"?`跑 ${num(s.n)} 輪`:s.type==="jar"?`開小壺 ${s.n} 次`:`買 ${s.n} 顆核對`;
+const brief=s=>s.final?s.n>1?`買 ${s.n} 顆，最後 1 顆是目標`:"買目標":s.type==="board"?s.again?"重新打開收藏家看板":"打開收藏家看板":s.type==="loop"?`收藏家跑 ${num(s.n)} 輪`:s.type==="spin"?`小壺跑 ${num(s.n)} 輪`:s.type==="jar"?`開小壺 ${s.n} 次`:`買 ${s.n} 顆核對`;
 const goalName=t=>t[0]+"，"+short(t.replace(/^.(，.，..：|｜)/,"").split(/／|｜/)[0].replace(/（.*/,""))+"…";
 function relicText(t){const m=t.match(/^([紅藍黃綠])(?:，(.)，(..)：|｜)(.*)$/);if(!m)return [el("span",{textContent:t})];const parts=(m[2]?m[4].split("／"):m[4].split("｜")).map(short);
   return [el("span",{className:"dot c"+m[1]}),el("div",{},m[2]?el("div",{className:"mut small",textContent:`${m[1]}・${m[2]}・${m[3]}`}):el("div",{className:"mut small",textContent:m[1]+"・大"}),...parts.map(p=>el("div",{textContent:p})))]}
 function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:t}),p=t=>el("p",{textContent:t});
   if(s.type==="board")return s.again?[h("離開看板，再",b("重新打開")),p("你現在就在收藏家。先離開看板，再打開一次，停在第 1 頁。"),p("重新打開也會往前進，這一步不能省略。")]:[h("離開小壺，打開",b("收藏家看板")),p("停在第 1 頁，先不要翻頁。")];
-  if(s.type==="loop")return [h("跑 ",b(num(s.n)+" 輪")),p(`從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 ${num(s.n)} 次。`),p("最後手動按一下 R1，回到第 1 頁。"),p("按鍵精靈只要設長按 R1 的次數，最後那一下自己按，不能漏。")];
+  if(s.type==="loop"||s.type==="spin")return [h(s.type==="spin"?"留在小壺，跑 ":"在收藏家跑 ",b(num(s.n)+" 輪")),p(`從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 ${num(s.n)} 次。`),p("最後手動按一下 R1，回到第 1 頁。"),p("按鍵精靈只要設長按 R1 的次數，最後那一下自己按，不能漏。")];
   if(s.type==="jar")return s.again?[h("離開小壺再打開，共 ",b(s.n+" 次")),p("只打開商品列表，不要買東西。最後一次停在商品列表。")]:[h("離開看板，打開小壺 ",b(s.n+" 次")),p(s.n>1?"每次打開商品列表就離開，不要買東西。最後一次停在商品列表。":"停在商品列表。")];
   const shop=SRC.find(x=>x[0]===s.source),what=shop[1].split("・")[1];
   return [h(s.final&&s.n<2?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`),...(s.final&&s.n>1?[el("p",{},"最後一顆（第 ",b(s.n)," 顆）就是目標，要一次買齊，不能分開買。")]:[])]}
@@ -355,10 +355,10 @@ function drawRun(){const box=$("#run"),r=SES.route;
   else{const buy=s.type==="buy";card.append(...[el("div",{className:"mut",textContent:`第 ${at+1} 步，共 ${r.steps.length} 步`}),...stepCard(s),
       buy&&el("div",{className:"exp"},el("b",{textContent:s.final&&s.n<2?"應該抽到目標：":s.n>1?`應該依序抽到${s.n>s.expect.length?`（只列前 ${s.expect.length} 顆）`:""}：`:"應該抽到："}),...s.expect.map((x,i)=>el("div",{className:"row"},s.expect.length>1?el("span",{className:"mut",textContent:i+1}):null,...relicText(x))),...(s.final&&s.n>s.expect.length?[el("b",{textContent:`第 ${s.n} 顆＝目標：`}),el("div",{className:"row"},el("span",{className:"mut",textContent:s.n}),...relicText(s.goal_text))]:[])),
       el("div",{className:"row"},el("button",{className:"go big",id:"next",textContent:buy?s.final?"拿到了，關掉結果":"一樣，關掉結果":"做完了，下一步",onclick:()=>go(at+1)}),buy?el("button",{className:"big",textContent:"不一樣",onclick:()=>{FIX=!FIX;drawRun()}}):null,at?el("button",{textContent:"上一步",onclick:()=>go(at-1)}):null),
-      at===0&&el("p",{className:"mut small",textContent:`全程約 ${num(r.loops)} 輪、${num(r.murk)} 暗痕${r.sigil?`、${r.sigil} 王證`:"，不用王證"}。途中不要出擊、休眠、關遊戲，也不要多買或多翻。`}),
+      at===0&&el("p",{className:"mut small",textContent:`全程${[r.loops&&`收藏家 ${num(r.loops)} 輪、`,r.spins&&`小壺 ${num(r.spins)} 輪、`].filter(Boolean).join("")||" "}${num(r.murk)} 暗痕${r.sigil?`、${r.sigil} 王證`:"，不用王證"}。途中不要出擊、休眠、關遊戲，也不要多買或多翻。`}),
       buy&&FIX&&fixBox(s)].filter(Boolean))}
   box.replaceChildren(el("div",{className:"route"},list,card))}
-const go=act(async i=>{const r=SES.route,s=r.steps[i-1],fin=i>=r.steps.length;FIX=false;const pos=i?s.final?s.next:s.after:r.from,jar=i?s.final?s.in_jar:s.type==="jar"||s.type==="buy"&&s.source.startsWith("小壺"):r.in_jar??SES.in_jar;
+const go=act(async i=>{const r=SES.route,s=r.steps[i-1],fin=i>=r.steps.length;FIX=false;const pos=i?s.final?s.next:s.after:r.from,jar=i?s.final?s.in_jar:s.type==="jar"||s.type==="spin"||s.type==="buy"&&s.source.startsWith("小壺"):r.in_jar??SES.in_jar;
   await setSes({...SES,pos,in_jar:!!jar,at:i},true);HITS=null;drawRun();if(!fin)$("#next")?.focus({preventScroll:true})});
 function fixBox(s){const wrap=el("div"),F=rows(wrap,()=>s.source),out=el("div"),stat=el("span",{className:"mut"}),n=Math.min(s.n,3);F.fill([],n);
   return el("div",{className:"fix"},el("h2",{textContent:"輸入實際抽到的，找回位置"}),el("p",{className:"mut small",textContent:s.n>1?`照順序輸入前 ${n} 顆就好，先不要再買別的。`:"先不要再買別的。"}),
@@ -366,7 +366,7 @@ function fixBox(s){const wrap=el("div"),F=rows(wrap,()=>s.source),out=el("div"),
     wrap,el("div",{className:"row",style:"margin-top:10px"},el("button",{className:"go",textContent:"找回位置",onclick:act(async()=>{const {relics}=F.check(),r=SES.route;out.textContent="尋找中…";
       try{const a=await api("locate",{source:s.source,seed:SES.seed,start:Math.max(0,r.from-60000),stop:s.at+30000,relics,bought:s.n,expect:s.at});
         const list=likely(a.found);
-        out.replaceChildren(...(list.length>1?[el("p",{className:"warn",textContent:`有 ${list.length} 個可能，最像的排在前面。按鍵精靈漏按通常是剛好少整數輪。先從第一個重新排，下次核對又不一樣的話，再輸入一次就好。`})]:[]),...(list.length?list.map(x=>{const k=x.off,why=k===0?"位置其實是對的，請再核對一次顏色和詞條":x.pages!=null?`比預期${k>0?"少":"多"}翻了 ${Math.abs(x.pages)} 頁（約 ${+(Math.abs(x.pages)/4).toFixed(2)} 輪）`:`和預期差 ${num(Math.abs(k))} 格`;
+        out.replaceChildren(...(list.length>1?[el("p",{className:"warn",textContent:`有 ${list.length} 個可能，最像的排在前面。按鍵精靈漏按通常是剛好少整數輪。先從第一個重新排，下次核對又不一樣的話，再輸入一次就好。`})]:[]),...(list.length?list.map(x=>{const k=x.off,why=k===0?"位置其實是對的，請再核對一次顏色和詞條":x.pages!=null?x.jar?`比預期在小壺${k>0?"少":"多"}翻（或${k>0?"少":"多"}開）了 ${Math.abs(x.pages)} 次`:`比預期${k>0?"少":"多"}翻了 ${Math.abs(x.pages)} 頁（約 ${+(Math.abs(x.pages)/4).toFixed(2)} 輪）`:`和預期差 ${num(Math.abs(k))} 格`;
           return el("div",{className:"exp"},el("p",{style:"margin:0 0 8px",textContent:"找到了："+why+"。"}),el("button",{className:"go",textContent:"結果已關掉，從這裡重新排路線",onclick:act(async()=>{const left=r.goals.filter(g=>g.pos>=x.next).map(g=>g.code);await setSes({...SES,pos:x.next,in_jar:x.in_jar},true);
             if(!left.length){delete SES.route;await setSes({...SES});show("pick");throw new Error("目標已經過了，請重新選一顆")}await plan(left)})}))}):[el("p",{className:"warn",textContent:"找不到。請核對顏色、詞條和順序；如果只輸入 1 顆，再多輸入 1 顆。"})]))}
       catch(e){out.textContent="";throw e}})})),out)}
