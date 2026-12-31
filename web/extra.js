@@ -38,15 +38,15 @@ $("#cpu").checked=WEB.get("cpu",false);$("#cpu").onchange=e=>WEB.put("cpu",e.tar
 {
 const ZIP="https://github.com/chu0406/nightcast/archive/refs/heads/main.zip",POOL={小壺普通:"小壺",小壺深夜:"小壺深夜",收藏家新:"新",收藏家舊:"舊",收藏家深夜:"收藏家深夜"};
 const stop=()=>source().startsWith("小壺")?"停在小壺商品列表":"停在收藏家看板";      // 和上方欄位的選項同一個寫法
-function prompt(relics){const stock=$("#stock").value,name=SRC.find(x=>x[0]===source())[1].replace("（至 1.02）","");
-  return SAY(["請解壓縮我上傳的 ZIP，讀裡面的 AGENTS.md，在雲端環境實際執行 cli.py scan，幫我找《黑夜君臨》的種子。不能執行就直接說，不要自己推算。","",
-    `我一次買了 ${relics.length} 顆「${name}」（${source()==="收藏家舊"?"有":"沒有"}「至 1.02」小字），照順序如下，請直接存成 work/遺物.txt：`,"```",`池: ${POOL[source()]}`,
+/* 指令直接寫在提示詞裡，AI 不用讀 AGENTS.md，比較省額度。改了 cli.py scan 的參數，這裡也要跟著改 */
+function prompt(relics){const stock=Math.round(+$("#stock").value),name=SRC.find(x=>x[0]===source())[1].replace("（至 1.02）","");
+  const cmd=["python3 cli.py",...(D.flip===141&&D.jar===69?[]:[`--flip ${D.flip} --jar ${D.jar}`]),"scan work/遺物.txt --minutes 0.8",...($("#odd").checked?["--window 0 9000"]:[]),...(stock>0?[`--stock ${stock}`]:[])].join(" ");
+  return SAY(["請解壓縮我上傳的 ZIP，在雲端環境實際執行裡面的 cli.py，幫我找《黑夜君臨》的種子。不用讀 AGENTS.md 和原始碼，照下面做就好。不能執行就直接說，不要自己推算。","",
+    `1. 在 cli.py 所在的資料夾建立 work 資料夾，把下面內容存成 work/遺物.txt。這是我照順序買到的 ${relics.length} 顆「${name}」（${source()==="收藏家舊"?"有":"沒有"}「至 1.02」小字）：`,"```",`池: ${POOL[source()]}`,
     ...relics.map(r=>[r.color,...r.affixes.filter(Boolean).map(short)].join(" | ")),"```","",
-    $("#odd").checked?"開遊戲後，買這幾顆之前還做過別的事，scan 請加 --window 0 9000。":"重開遊戲後直接去買的，買之前沒有做別的事。",
-    ...(D.flip===141&&D.jar===69?[]:[`商店沒有全部解鎖，請在 scan 前面加 --flip ${D.flip} --jar ${D.jar}。`]),
-    ...(stock?[`倉庫遺物大約 ${stock} 顆，scan 請加 --stock ${stock}。`]:[]),"我還停在結果畫面，沒有再動。","",
-    "只要找種子就好，不用找目標遺物，也不用排路線，我會自己填回 Nightcast 網頁。找到後照這個格式回答：","種子：0x________","位置：____（用 scan 印出的「關掉抽獎結果後的位置」，不是第一顆的位置）",stop(),"",
-    "如果候選超過一個，或是找不到，請直接告訴我。"].join("\n"))+(SAY("體")==="体"?"用简体中文回答。":"")}
+    "2. 執行：","```",cmd,"```","結束代碼是 3，代表時間到還沒找完：再執行同一行，會接著算，一直重複到印出種子，或說沒有找到。其他錯誤就把訊息告訴我。","",
+    "3. 找到後只要照這個格式回答，不用找目標遺物，也不用排路線：","種子：0x________","位置：____（用印出的「關掉抽獎結果後的位置」，不是第一顆的位置）",stop(),"",
+    "如果候選超過一個，或是沒有找到，請直接告訴我。"].join("\n"))+(SAY("體")==="体"?"用简体中文回答。":"")}
 /* 有些內建瀏覽器不給用剪貼簿，改用舊方法；再不行就讓使用者自己選取 */
 async function copy(text){try{await navigator.clipboard.writeText(text);return true}catch{}
   const t=el("textarea",{value:text,readOnly:true,style:"position:fixed;top:0;opacity:0"});document.body.append(t);t.select();t.setSelectionRange(0,text.length);let ok=false;try{ok=document.execCommand("copy")}catch{}t.remove();return ok}
