@@ -212,8 +212,8 @@ const relicText = (source, relics) => {
   const known = new Set(source.includes("深夜") ? ENGINE.deep : ENGINE.normal);
   return relics.map((r, i) => { const a = r.affixes.filter(Boolean), n = `第 ${i + 1} 顆`;
     if (!COLORS.includes(r.color) || !a.length) throw new Error(n + "沒有選顏色或沒有詞條");
-    for (const x of a) if (!known.has(x)) throw new Error(`${n}的「${x}」不在這種原石的詞條清單裡。請核對詞條，還有上面選的「在哪裡買的」`);
-    if (source.startsWith("收藏家") && a.length !== 3) throw new Error(`${n}只有 ${a.length} 條詞條，但收藏家的一定有 3 條。請核對詞條，還有上面選的「在哪裡買的」`);
+    for (const x of a) if (!known.has(x)) throw new Error(`${n}的「${x}」不在這種原石的詞條清單裡。請核對詞條，還有選的「在哪裡買的」`);
+    if (source.startsWith("收藏家") && a.length !== 3) throw new Error(`${n}只有 ${a.length} 條詞條，但收藏家的一定有 3 條。請核對詞條，還有選的「在哪裡買的」`);
     return [r.color, ...a].join(" | ") }).join("\n") + "\n" };
 async function scanStart(q) {
   if (job) throw new Error("已經在掃描中，請先暫停");
