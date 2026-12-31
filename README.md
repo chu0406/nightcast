@@ -23,7 +23,7 @@
 手機跑太慢時，可以讓 AI 在雲端找種子，選遺物和排路線還是在網頁上做。電腦或較快的手機，直接用網頁找通常更快。
 
 1. 在[網頁版](https://chu0406.github.io/nightcast/)填好抽到的遺物，按「開始找種子」下面的「**複製遺物給 AI 找種子**」。
-2. 下載 [ZIP](https://github.com/chu0406/nightcast/archive/refs/heads/main.zip)，不用解壓縮。在免費版 Claude 網頁開新對話，**上傳 ZIP**，貼上剛才複製的文字送出。
+2. 下載 [ZIP](https://github.com/chu0406/nightcast/archive/refs/heads/main.zip)，不用解壓縮。在[免費版 Claude 網頁](https://claude.ai/new)開新對話，**上傳 ZIP**，貼上剛才複製的文字送出。
 3. AI 回答種子和位置後，回網頁按最上面的「我已經知道種子」填進去，就能選遺物、排路線。
 
 - **要等多久**：實測幾十秒到 2 分鐘，種子排在後面時可能要十幾分鐘。
