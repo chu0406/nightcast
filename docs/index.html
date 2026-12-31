@@ -95,7 +95,7 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
   <div class="row" style="margin-top:12px"><button id="addrow">再加一顆</button><button id="clear">全部清空</button></div></div>
  <div class="card"><div class="row"><button class="go big" id="scan">開始找種子</button><button id="stop" hidden>暫停</button><span id="status" class="mut"></span></div>
   <progress id="prog" max="100" value="0" hidden style="margin-top:12px"></progress>
-  <div class="row small" style="margin-top:10px;gap:4px"><span class="mut">跑太慢？</span><button class="link" id="aicopy">複製遺物給 AI 算</button></div></div>
+  <div class="row small" style="margin-top:10px;gap:4px"><span class="mut">跑太慢？</span><button class="link" id="aicopy">複製遺物給 AI 找種子</button></div></div>
 </section>
 
 <section id="pick"><div class="two">
@@ -127,7 +127,7 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
 </main></div>
-<script src="engine.js?v=626fd6d8"></script>
+<script src="engine.js?v=dae42496"></script>
 <script src="api.js?v=8955e8bd"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
@@ -423,31 +423,33 @@ PHOTO.onload(p=>{for(const s of [$("#pstat"),$(".fix .photo+span")])if(s&&/^(辨
 document.querySelector("[data-tab=set]").addEventListener("click",()=>{$("#gpunote").textContent=WEB.gpuNote()});
 $("#cpu").checked=WEB.get("cpu",false);$("#cpu").onchange=e=>WEB.put("cpu",e.target.checked);
 }
-/* ---------- 複製給 AI 算：把填好的遺物和目標排成提示詞，格式和 cli.py 讀的檔案一樣 ---------- */
+/* ---------- 複製給 AI 找種子：AI 只找種子，使用者把種子和位置填回網頁，再選遺物、排路線 ---------- */
 {
 const ZIP="https://github.com/chu0406/nightcast/archive/refs/heads/main.zip",POOL={小壺普通:"小壺",小壺深夜:"小壺深夜",收藏家新:"新",收藏家舊:"舊",收藏家深夜:"收藏家深夜"};
-const goalLines=()=>isExample()?"":wishText().split("\n").filter(l=>l&&l[0]!=="#").join("\n");      // 只帶有勾選的；還是預設範例就當作沒填
-function prompt(relics,goals){const stock=$("#stock").value,name=SRC.find(x=>x[0]===source())[1].replace("（至 1.02）","");
-  return SAY(["請解壓縮我上傳的 ZIP，讀裡面的 AGENTS.md，照步驟在雲端環境實際執行 cli.py，幫我算《黑夜君臨》的遺物。不能執行就直接說，不要自己推算。","",
+const stop=()=>source().startsWith("小壺")?"停在小壺商品列表":"停在收藏家看板";      // 和上方欄位的選項同一個寫法
+function prompt(relics){const stock=$("#stock").value,name=SRC.find(x=>x[0]===source())[1].replace("（至 1.02）","");
+  return SAY(["請解壓縮我上傳的 ZIP，讀裡面的 AGENTS.md，在雲端環境實際執行 cli.py scan，幫我找《黑夜君臨》的種子。不能執行就直接說，不要自己推算。","",
     `我一次買了 ${relics.length} 顆「${name}」（${source()==="收藏家舊"?"有":"沒有"}「至 1.02」小字），照順序如下，請直接存成 work/遺物.txt：`,"```",`池: ${POOL[source()]}`,
     ...relics.map(r=>[r.color,...r.affixes.filter(Boolean).map(short)].join(" | ")),"```","",
-    ...(goals?["我想要的遺物，請直接存成 work/目標.txt：","```",goals,"```"]:["我想要：【改成你想要的遺物，例如：深夜遺物，物理攻擊力＋3 或 ＋4，加上提升ＨＰ上限】","不要的負面效果：【例如：持續減少ＨＰ，沒有就寫沒有】"]),"",
     $("#odd").checked?"開遊戲後，買這幾顆之前還做過別的事，scan 請加 --window 0 9000。":"重開遊戲後直接去買的，買之前沒有做別的事。",
-    D.flip===141&&D.jar===69?"商店商品：全部解鎖。":`商店沒有全部解鎖：看板翻一頁 +${D.flip}，小壺開一次 +${D.jar}。每個指令都要在子指令前面加 --flip ${D.flip} --jar ${D.jar}。`,
-    ...(stock?[`倉庫遺物大約 ${stock} 顆。`]:[]),"我還停在結果畫面，沒有再動。先列出最近的幾個讓我選，再排路線。"].join("\n"))+(SAY("體")==="体"?"用简体中文回答。":"")}
+    ...(D.flip===141&&D.jar===69?[]:[`商店沒有全部解鎖，請在 scan 前面加 --flip ${D.flip} --jar ${D.jar}。`]),
+    ...(stock?[`倉庫遺物大約 ${stock} 顆，scan 請加 --stock ${stock}。`]:[]),"我還停在結果畫面，沒有再動。","",
+    "只要找種子就好，不用找目標遺物，也不用排路線，我會自己填回 Nightcast 網頁。找到後照這個格式回答：","種子：0x________","位置：____（用 scan 印出的「關掉抽獎結果後的位置」，不是第一顆的位置）",stop(),"",
+    "如果候選超過一個，或是找不到，請直接告訴我。"].join("\n"))+(SAY("體")==="体"?"用简体中文回答。":"")}
 /* 有些內建瀏覽器不給用剪貼簿，改用舊方法；再不行就讓使用者自己選取 */
 async function copy(text){try{await navigator.clipboard.writeText(text);return true}catch{}
   const t=el("textarea",{value:text,readOnly:true,style:"position:fixed;top:0;opacity:0"});document.body.append(t);t.select();t.setSelectionRange(0,text.length);let ok=false;try{ok=document.execCommand("copy")}catch{}t.remove();return ok}
 $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`先在上面填好遺物，至少要 ${NEED()} 顆，而且要一次買完`);
   if(relics.some(r=>!r.affixes.some(Boolean)))throw new Error("還有遺物沒填詞條");
   if(doubts&&!await ask(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
-  const goals=goalLines(),text=prompt(relics,goals),ok=await copy(text),d=el("dialog",{id:"aibox"}),t=el("textarea",{value:text,readOnly:true,ariaLabel:"提示詞"});
+  const text=prompt(relics),ok=await copy(text),d=el("dialog",{id:"aibox"}),t=el("textarea",{value:text,readOnly:true,ariaLabel:"提示詞"});
   d.append(el("h2",{textContent:ok?"已複製，還差 ZIP 要給 AI":"請自己複製下面的文字"}),
     el("ol",{style:"padding-left:22px;margin:0 0 14px"},
       el("li",{},el("a",{href:ZIP,textContent:"下載 Nightcast ZIP"}),"，不用解壓縮。AI 要靠它計算，只貼文字不行。"),
-      el("li",{textContent:"用 AI 的網頁版開新對話，上傳 ZIP。目前只有免費版 Claude 測試通過。"}),
-      el("li",{textContent:goals?"貼上文字後送出。你在「選遺物」勾選的目標已經放進去了。":"貼上文字，把【】改成你想要的遺物再送出。"})),
-    el("p",{className:"warn small",style:"margin:0 0 12px",textContent:"算完之前，遊戲停在結果畫面，不要關。"}),
+      el("li",{textContent:"用 AI 的網頁版開新對話，上傳 ZIP，貼上文字送出。抽到的遺物都填好了。目前只有免費版 Claude 測試通過。"}),
+      el("li",{textContent:`AI 找到後，回到這裡按最上面的「${SES.seed?"修改":"我已經知道種子"}」，填入種子和位置，選「${stop()}」，再按「套用」。`}),
+      el("li",{textContent:"接著就能在這裡選遺物、排路線。"})),
+    el("p",{className:"warn small",style:"margin:0 0 12px",textContent:"填好之前，遊戲停在結果畫面，不要動也不要關。"}),
     el("details",{open:!ok},el("summary",{className:"small",textContent:"看複製的內容"}),t),
     el("div",{className:"row",style:"justify-content:flex-end;margin-top:12px"},el("button",{className:"go",textContent:"知道了",onclick:()=>d.close()})));
   d.onclose=()=>d.remove();document.body.append(d);d.showModal()});
