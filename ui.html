@@ -4,9 +4,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Nightcast"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="data:,">
 <style>
-:root{--bg:#f3f3ef;--card:#fff;--soft:#f7f7f4;--fg:#1d1f25;--mut:#666a74;--line:#dcdbd4;--acc:#3b5bdb;--on:#fff;--warn:#b54708;--bad:#d92d20;--ok:#177245;
+:root{--bg:#f3f3ef;--card:#fff;--soft:#f7f7f4;--fg:#1d1f25;--mut:#666a74;--line:#dcdbd4;--acc:#3b5bdb;--on:#fff;--warn:#b54708;--bad:#d92d20;--ok:#177245;--new:#0f766e;--old:#b54708;
  --r:#d9363e;--b:#2f7fd1;--y:#c98a00;--g:#2b9a5b}
-@media (prefers-color-scheme:dark){:root{--bg:#131419;--card:#1d1f26;--soft:#252831;--fg:#e9e9ec;--mut:#9ca0ab;--line:#353844;--acc:#7b93ff;--on:#10121a;--warn:#f3a45c;--bad:#ff7b72;--ok:#5fd39a;
+@media (prefers-color-scheme:dark){:root{--bg:#131419;--card:#1d1f26;--soft:#252831;--fg:#e9e9ec;--mut:#9ca0ab;--line:#353844;--acc:#7b93ff;--on:#10121a;--warn:#f3a45c;--bad:#ff7b72;--ok:#5fd39a;--new:#2dd4bf;--old:#f3a45c;
  --r:#ff6369;--b:#5eb1ff;--y:#f0b429;--g:#4cc38a}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif}
@@ -47,6 +47,8 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 .goal{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:4px}.goal>.on{padding:2px 8px 8px 0;cursor:pointer;line-height:1}.goal>.on input{width:18px;height:18px;margin:0}.goal.off>.head{opacity:.45}.goal>.edit{grid-column:1/-1}.goal .edit{padding:10px 0 4px;display:grid;gap:10px}.goal.sel>.head .txt{color:var(--acc)}
 .tag{font-size:12px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}.tag.deep{border-color:#8a63d2;color:#8a63d2}
 @media (prefers-color-scheme:dark){.tag.deep{border-color:#b79bf5;color:#b79bf5}}
+.pool{display:inline-block;font-size:12px;font-weight:700;line-height:1.5;border-radius:5px;padding:1px 7px;white-space:nowrap;background:var(--new);color:var(--on)}.pool.old{background:var(--old)}.now h1 .pool{font-size:.72em;padding:2px 10px;border-radius:7px;vertical-align:.12em;margin:0 4px 0 8px}
+.poolnote{font-weight:700;color:var(--new)}.poolnote.old{color:var(--old)}
 .near{white-space:nowrap;font-weight:600}.levels{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}.chip{padding:3px 11px;border-radius:99px;font-size:13px}.chip.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
 .bads{display:grid;gap:3px;margin-top:6px}.bads label{display:flex;gap:7px;align-items:baseline}summary{cursor:pointer}
 .hit{display:grid;grid-template-columns:22px 84px 1fr 104px;gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:start;cursor:pointer}.hit:hover{background:var(--soft)}
@@ -55,7 +57,8 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 #pickbar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:11px 0;z-index:4}
 .route{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}.list button{display:flex;gap:9px;width:100%;border:0;background:none;text-align:left;padding:7px 8px;align-items:baseline}
 .list .on{background:var(--soft);font-weight:600}.list .done{color:var(--mut)}.list .g{padding:10px 8px 2px;font-size:13px;color:var(--mut)}.list i{font-style:normal;width:18px;text-align:center}
-.now{padding:26px 30px}.now h1{font-size:30px;line-height:1.35;margin:4px 0 8px}.now h1 em{font-style:normal;color:var(--acc)}.now .exp{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:16px 0}
+.now{padding:26px 30px}.now h1{font-size:30px;line-height:1.35;margin:4px 0 8px}.now h1 em{font-style:normal;color:var(--acc)}.now.goalnow{border:3px solid #f5b301}.hot{background:#f5b301;color:#1d1f25;border-radius:10px;padding:12px 16px;margin:8px 0 14px}.hot b{display:block;font-size:22px;line-height:1.35}.list .star{color:var(--warn);font-weight:700}
+.now .exp{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:16px 0}
 .exp .row{align-items:baseline;padding:5px 0;flex-wrap:nowrap}.fix{border-top:1px solid var(--line);margin-top:22px;padding-top:16px}
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
 #qr svg{background:#fff;padding:10px;border-radius:8px;width:220px;height:220px}
@@ -188,7 +191,9 @@ async function readPhotos(files,src,add,stat){busy=true;try{files.sort((a,b)=>a.
 /* ---------- 1 找種子 ---------- */
 const R=rows($("#relics"),()=>source()||"小壺普通",()=>saveDraft());
 let draftTimer;function saveDraft(now){SCANNED=false;clearTimeout(draftTimer);const go=async()=>{DRAFT=(await api("draft",{relics:R.read(),source:source()})).id};if(now)return go();draftTimer=setTimeout(()=>go().catch(()=>{}),500)}
-function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),5);srcSmall(true);note();saveDraft()}}),el("strong",{textContent:name}),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
+/* 新池、舊池：遊戲裡沒有這兩個名稱，所以「至 1.02」的說明要一直留著 */
+const isOld=s=>s.endsWith("舊"),pool=s=>el("span",{className:"pool"+(isOld(s)?" old":""),textContent:isOld(s)?"舊池":"新池"});
+function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),5);srcSmall(true);note();saveDraft()}}),el("strong",{},name+" ",pool(k)),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
 const NEED=()=>source()==="小壺普通"?4:3;
 const srcSmall=on=>{$("#src").classList.toggle("one",on);$("#srcopen").hidden=!on};$("#srcopen").onclick=()=>srcSmall(false);
 function note(){const s=D.start,x=s&&(source().startsWith("小壺")?s-D.flip+D.jar:s);
@@ -317,7 +322,7 @@ function hitRow(r){const want=new Set(r.goals.flatMap(g=>HITS.live[g]?.slots.fla
   const flip=()=>{c.checked?PICK.add(r.code):PICK.delete(r.code);drawPick()};c.onchange=flip;
   const d=el("div",{className:"hit",onclick:e=>{if(e.target!==c){c.checked=!c.checked;flip()}}},c,el("div",{},el("div",{className:"loops"},num(r.loops),el("small",{textContent:" 輪"})),el("span",{className:"tag"+(r.deep?" deep":""),textContent:(r.deep?"深夜":"普通")+"・"+r.size})),
     el("div",{},el("div",{className:"row",style:"gap:7px;flex-wrap:nowrap;align-items:flex-start"},el("span",{className:"dot c"+r.color,style:"margin-top:6px",title:r.color}),el("div",{},...affixLines(r,want)))),
-    el("div",{},el("div",{textContent:r.sigil?r.sigil+" 王證":num(r.murk)+" 暗痕"}),el("span",{className:"mut small",textContent:(r.sigil?"收藏家":"小壺")+(r.kind==="舊"?"，至 1.02":"")})));return d}
+    el("div",{},el("div",{textContent:r.sigil?r.sigil+" 王證":num(r.murk)+" 暗痕"}),el("span",{className:"mut small"},r.sigil?"收藏家 ":"小壺 ",pool(r.kind||""),r.kind==="舊"?" 至 1.02":null)));return d}
 function drawPick(){$("#pickbar").hidden=$("#pick").hidden||!PICK.size;$("#picked").textContent=`已選 ${PICK.size} 顆`;$("#plan").textContent=PICK.size>1?"排路線（由近到遠一次拿）":"排路線"}
 $("#unpick").onclick=()=>{PICK.clear();drawHits()};
 $("#plan").onclick=act(async()=>{if(SES.route&&SES.at>0&&SES.at<SES.route.steps.length&&!await ask("目前的路線還沒跑完，要換成新的嗎？"))return;await plan([...PICK])});
@@ -326,7 +331,7 @@ const likely=f=>{const p=f.filter(x=>x.pages!=null&&Math.abs(x.pages)<=400),miss
 async function plan(codes){const r=await api("route",{seed:SES.seed,pos:SES.pos,in_jar:!!SES.in_jar,codes});r.in_jar=!!SES.in_jar;await setSes({...SES,route:r,at:0},true);PICK.clear();FIX=false;drawHits();show("run")}
 
 /* ---------- 3 跑路線：一次只看一步 ---------- */
-const brief=s=>s.final?s.n>1?`買 ${s.n} 顆，最後 1 顆是目標`:"買目標":s.type==="board"?s.again?"重新打開收藏家看板":"打開收藏家看板":s.type==="loop"?`收藏家跑 ${num(s.n)} 輪`:s.type==="spin"?`小壺跑 ${num(s.n)} 輪`:s.type==="jar"?`開小壺 ${s.n} 次`:`買 ${s.n} 顆核對`;
+const brief=s=>s.final?s.n>1?`★ 買 ${s.n} 顆，最後 1 顆是目標`:"★ 買目標":s.type==="board"?s.again?"重新打開收藏家看板":"打開收藏家看板":s.type==="loop"?`收藏家跑 ${num(s.n)} 輪`:s.type==="spin"?`小壺跑 ${num(s.n)} 輪`:s.type==="jar"?`開小壺 ${s.n} 次`:`買 ${s.n} 顆核對`;
 const goalName=t=>t[0]+"，"+short(t.replace(/^.(，.，..：|｜)/,"").split(/／|｜/)[0].replace(/（.*/,""))+"…";
 function relicText(t){const m=t.match(/^([紅藍黃綠])(?:，(.)，(..)：|｜)(.*)$/);if(!m)return [el("span",{textContent:t})];const parts=(m[2]?m[4].split("／"):m[4].split("｜")).map(short);
   return [el("span",{className:"dot c"+m[1]}),el("div",{},m[2]?el("div",{className:"mut small",textContent:`${m[1]}・${m[2]}・${m[3]}`}):el("div",{className:"mut small",textContent:m[1]+"・大"}),...parts.map(p=>el("div",{textContent:p})))]}
@@ -335,15 +340,15 @@ function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:
   if(s.type==="loop"||s.type==="spin")return [h(s.type==="spin"?"留在小壺，跑 ":"在收藏家跑 ",b(num(s.n)+" 輪")),p(`從第 1 頁開始，長按 R1 到第 4 頁再放開，重複 ${num(s.n)} 次。`),p("最後手動按一下 R1，回到第 1 頁。"),p("按鍵精靈只要設長按 R1 的次數，最後那一下自己按，不能漏。")];
   if(s.type==="jar")return s.again?[h("離開小壺再打開，共 ",b(s.n+" 次")),p("只打開商品列表，不要買東西。最後一次停在商品列表。")]:[h("離開看板，打開小壺 ",b(s.n+" 次")),p(s.n>1?"每次打開商品列表就離開，不要買東西。最後一次停在商品列表。":"停在商品列表。")];
   const shop=SRC.find(x=>x[0]===s.source),what=shop[1].split("・")[1];
-  return [h(s.final&&s.n<2?"買 ":"一次買 ",b(s.n+" 顆"),"「"+what.replace("（至 1.02）","")+"」"),p(`${shop[0].startsWith("小壺")?"在小壺第 1 頁":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。${s.source==="收藏家舊"?"要選名稱旁有「至 1.02」小字的。":"選沒有「至 1.02」小字的。"}`),...(s.final&&s.n>1?[el("p",{},"最後一顆（第 ",b(s.n)," 顆）就是目標，要一次買齊，不能分開買。")]:[])]}
+  return [h(s.final&&s.n<2?"買 ":"一次買 ",b(s.n+" 顆"),pool(s.source),"「"+what.replace("（至 1.02）","")+"」"),el("p",{},`${shop[0].startsWith("小壺")?"在小壺第 1 頁":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。選`,el("span",{className:"poolnote"+(isOld(s.source)?" old":""),textContent:isOld(s.source)?"有「至 1.02」小字":"沒有「至 1.02」小字"}),"的。"),...(s.final&&s.n>1?[el("p",{},"最後一顆（第 ",b(s.n)," 顆）就是目標，要一次買齊，不能分開買。")]:[])]}
 function drawRun(){const box=$("#run"),r=SES.route;
   if(!r){box.replaceChildren(el("div",{className:"card"},el("p",{className:"mut",textContent:"還沒有路線。到「選遺物」勾選想拿的，再按「排路線」。"}),el("button",{className:"go",textContent:"去選遺物",onclick:()=>show("pick")})));return}
   const at=SES.at||0,s=r.steps[at],list=el("div",{className:"card list",style:"padding:10px"});let g=-1;
   r.steps.forEach((x,i)=>{if(x.goal!==g){g=x.goal;list.append(el("div",{className:"g",textContent:r.goals.length>1?`第 ${g+1} 顆：${goalName(r.goals[g].text)}`:`目標：${goalName(r.goals[g].text)}`}))}
-    list.append(el("button",{className:i===at?"on":i<at?"done":"",onclick:async()=>{if(i<at||await ask("要直接跳到這一步嗎？中間的步驟都做完了才可以。"))go(i)}},el("i",{textContent:i<at?"✓":i===at?"▸":""}),el("span",{textContent:brief(x)})))});
-  const card=el("div",{className:"card now"});
+    list.append(el("button",{className:i===at?"on":i<at?"done":"",onclick:async()=>{if(i<at||await ask("要直接跳到這一步嗎？中間的步驟都做完了才可以。"))go(i)}},el("i",{textContent:i<at?"✓":i===at?"▸":""}),el("span",{className:x.final?"star":"",textContent:brief(x)})))});
+  const card=el("div",{className:"card now"+(s?.final?" goalnow":"")});
   if(!s){card.append(el("h1",{textContent:r.goals.length>1?"全部拿到了":"拿到了"}),el("p",{textContent:"關掉抽獎結果後，位置已經更新。可以用同一個種子繼續找，或重開遊戲換種子。"}),el("div",{className:"row"},el("button",{className:"go big",textContent:"用這個種子繼續找",onclick:()=>{HITS=null;show("pick")}}),el("button",{textContent:"換新種子",onclick:newSeed})))}
-  else{const buy=s.type==="buy";card.append(...[el("div",{className:"mut",textContent:`第 ${at+1} 步，共 ${r.steps.length} 步`}),...stepCard(s),
+  else{const buy=s.type==="buy";card.append(...[el("div",{className:"mut",textContent:`第 ${at+1} 步，共 ${r.steps.length} 步`}),s.final&&el("div",{className:"hot"},el("b",{textContent:s.n>1?`★ 這次的第 ${s.n} 顆就是目標遺物！`:"★ 下一抽就是目標遺物！"}),s.n>1?"要一次買齊，不能分開買。":"只買 1 顆。買之前先核對商店和原石種類。"),...stepCard(s),
       buy&&el("div",{className:"exp"},el("b",{textContent:s.final&&s.n<2?"應該抽到目標：":s.n>1?`應該依序抽到${s.n>s.expect.length?`（只列前 ${s.expect.length} 顆）`:""}：`:"應該抽到："}),...s.expect.map((x,i)=>el("div",{className:"row"},s.expect.length>1?el("span",{className:"mut",textContent:i+1}):null,...relicText(x))),...(s.final&&s.n>s.expect.length?[el("b",{textContent:`第 ${s.n} 顆＝目標：`}),el("div",{className:"row"},el("span",{className:"mut",textContent:s.n}),...relicText(s.goal_text))]:[])),
       el("div",{className:"row"},el("button",{className:"go big",id:"next",textContent:buy?s.final?"拿到了，關掉結果":"一樣，關掉結果":"做完了，下一步",onclick:()=>go(at+1)}),buy?el("button",{className:"big",textContent:"不一樣",onclick:()=>{FIX=!FIX;drawRun()}}):null,at?el("button",{textContent:"上一步",onclick:()=>go(at-1)}):null),
       at===0&&el("p",{className:"mut small",textContent:`全程${[r.loops&&`收藏家 ${num(r.loops)} 輪、`,r.spins&&`小壺 ${num(r.spins)} 輪、`].filter(Boolean).join("")||" "}${num(r.murk)} 暗痕${r.sigil?`、${r.sigil} 王證`:"，不用王證"}。途中不要出擊、休眠、關遊戲，也不要多買或多翻。`}),
