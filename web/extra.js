@@ -51,7 +51,7 @@ function prompt(relics){const stock=Math.round(+$("#stock").value),name=SRC.find
 async function copy(text){try{await navigator.clipboard.writeText(text);return true}catch{}
   const t=el("textarea",{value:text,readOnly:true,style:"position:fixed;top:0;opacity:0"});document.body.append(t);t.select();t.setSelectionRange(0,text.length);let ok=false;try{ok=document.execCommand("copy")}catch{}t.remove();return ok}
 $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`先在上面填好遺物，至少要 ${NEED()} 顆，而且要一次買完`);
-  if(relics.some(r=>!r.affixes.some(Boolean)))throw new Error("還有遺物沒填詞條");
+  WEB.relicText(source(),relics);      // 和「開始找種子」同一套檢查：詞條、條數要和選的原石對得上
   if(doubts&&!await ask(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
   const text=prompt(relics),ok=await copy(text),d=el("dialog",{id:"aibox"}),t=el("textarea",{value:text,readOnly:true,ariaLabel:"提示詞"});
   d.append(el("h2",{textContent:ok?"已複製，還差 ZIP 要給 AI":"請自己複製下面的文字"}),

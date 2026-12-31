@@ -128,7 +128,7 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
 </section>
 </main></div>
 <script src="engine.js?v=f185c511"></script>
-<script src="api.js?v=8955e8bd"></script>
+<script src="api.js?v=9443cb27"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
@@ -440,7 +440,7 @@ function prompt(relics){const stock=Math.round(+$("#stock").value),name=SRC.find
 async function copy(text){try{await navigator.clipboard.writeText(text);return true}catch{}
   const t=el("textarea",{value:text,readOnly:true,style:"position:fixed;top:0;opacity:0"});document.body.append(t);t.select();t.setSelectionRange(0,text.length);let ok=false;try{ok=document.execCommand("copy")}catch{}t.remove();return ok}
 $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`先在上面填好遺物，至少要 ${NEED()} 顆，而且要一次買完`);
-  if(relics.some(r=>!r.affixes.some(Boolean)))throw new Error("還有遺物沒填詞條");
+  WEB.relicText(source(),relics);      // 和「開始找種子」同一套檢查：詞條、條數要和選的原石對得上
   if(doubts&&!await ask(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
   const text=prompt(relics),ok=await copy(text),d=el("dialog",{id:"aibox"}),t=el("textarea",{value:text,readOnly:true,ariaLabel:"提示詞"});
   d.append(el("h2",{textContent:ok?"已複製，還差 ZIP 要給 AI":"請自己複製下面的文字"}),

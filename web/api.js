@@ -139,8 +139,8 @@ const relicText = (source, relics) => {
   const known = new Set(source.includes("深夜") ? ENGINE.deep : ENGINE.normal);
   return relics.map((r, i) => { const a = r.affixes.filter(Boolean), n = `第 ${i + 1} 顆`;
     if (!COLORS.includes(r.color) || !a.length) throw new Error(n + "沒有選顏色或沒有詞條");
-    for (const x of a) if (!known.has(x)) throw new Error(`${n}的「${x}」不在這種原石的詞條清單裡，請從選單選`);
-    if (source.startsWith("收藏家") && a.length !== 3) throw new Error(`${n}只有 ${a.length} 條詞條，收藏家的一定有 3 條`);
+    for (const x of a) if (!known.has(x)) throw new Error(`${n}的「${x}」不在這種原石的詞條清單裡。請核對詞條，還有上面選的「在哪裡買的」`);
+    if (source.startsWith("收藏家") && a.length !== 3) throw new Error(`${n}只有 ${a.length} 條詞條，但收藏家的一定有 3 條。請核對詞條，還有上面選的「在哪裡買的」`);
     return [r.color, ...a].join(" | ") }).join("\n") + "\n" };
 async function scanStart(q) {
   if (job) throw new Error("已經在掃描中，請先暫停");
@@ -348,5 +348,5 @@ const API = {
     save("users", users().slice(1).concat(name)); const w = get("wish", null); if (w) save(own("wish", name), w); return {name} },
   "user/delete": () => { if (me === FIRST) throw new Error("第一個使用者不能刪除"); save("users", users().slice(1).filter(u => u !== me)); for (const k of OWN) { delete memory[own(k)]; try { localStorage.removeItem("nightcast-" + own(k)) } catch {} } save("user", FIRST); return {} },
   "shop/save": q => { if (!(q.flip >= 3 && q.flip <= 300 && q.jar >= 1 && q.jar <= 300)) throw new Error("數字不合理，全部解鎖時看板是 141、小壺是 69"); put("shop", {flip: q.flip, jar: q.jar}); return {} }};
-return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, me, run, gpuNote: () => gpuNote};
+return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, me, run, relicText, gpuNote: () => gpuNote};
 })();
