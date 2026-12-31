@@ -169,7 +169,7 @@ async function gpu(P) {
   return api;
 }
 /* 用一組已知答案測顯示卡，算不對就改用處理器，免得漏掉種子 */
-const DEMO = [[2, "【學者】減緩技藝進行率的下降幅度"], [0, "強化荊棘的魔法", "不包含自己，提升周圍我方人物的精力恢復速度", "集中力＋２"], [3, "出擊時，武器戰技改為「風暴足」 ※僅限能使用的武器類別"], [0, "對陷入凍傷的敵人，能強化攻擊"], [3, "出擊時，會持有「雷油脂」", "自然累積絕活量表＋３"]].map(([c, ...affixes]) => ({color: COLORS[c], affixes: [0, 1, 2].map(i => affixes[i] || "")}));
+const DEMO_SEED = "0xC687D78E", DEMO = [[2, "【學者】減緩技藝進行率的下降幅度"], [0, "強化荊棘的魔法", "不包含自己，提升周圍我方人物的精力恢復速度", "集中力＋２"], [3, "出擊時，武器戰技改為「風暴足」 ※僅限能使用的武器類別"], [0, "對陷入凍傷的敵人，能強化攻擊"], [3, "出擊時，會持有「雷油脂」", "自然累積絕活量表＋３"]].map(([c, ...affixes]) => ({color: COLORS[c], affixes: [0, 1, 2].map(i => affixes[i] || "")}));
 let gpuOK = null;
 async function gpuCheck() {
   if (gpuOK !== null) return gpuOK;
@@ -204,7 +204,7 @@ const get = (k, d) => raw(own(k), d);
 try { for (const k of Object.keys(localStorage)) if (k.startsWith("nightcast-")) { const v = localStorage.getItem(k); let n = v; for (const [a, b] of Object.entries(ENGINE.renamed)) n = n.replaceAll(a, b); if (n !== v) localStorage.setItem(k, n) } } catch {}
 const save = (k, v) => { memory[k] = v; try { localStorage.setItem("nightcast-" + k, JSON.stringify(v)) } catch {} }, put = (k, v) => save(own(k), v);
 const flip = () => get("shop", {}).flip || 141, jar = () => get("shop", {}).jar || 69;
-const lastStart = () => { const h = get("history", []).filter(x => !x.odd).at(-1); return h ? h.first + (h.source.startsWith("小壺") ? flip() - jar() : 0) : null };
+const lastStart = () => { const h = get("history", []).filter(x => !x.odd && x.seed !== DEMO_SEED).at(-1); return h ? h.first + (h.source.startsWith("小壺") ? flip() - jar() : 0) : null };
 
 /* ---------- 找種子（對應 app.py 的 Scan） ---------- */
 let state = {status: "idle"}, job = null;
@@ -215,12 +215,14 @@ const relicText = (source, relics) => {
     for (const x of a) if (!known.has(x)) throw new Error(`${n}的「${x}」不在這種原石的詞條清單裡。請核對詞條，還有選的「在哪裡買的」`);
     if (source.startsWith("收藏家") && a.length !== 3) throw new Error(`${n}只有 ${a.length} 條詞條，但收藏家的一定有 3 條。請核對詞條，還有選的「在哪裡買的」`);
     return [r.color, ...a].join(" | ") }).join("\n") + "\n" };
+/* 範例是別人的遺物：使用者自己的倉庫數量、起點都不套用，不然會先找別的範圍，跑很久 */
+const isDemo = (source, relics) => source === "小壺普通" && relicText(source, relics) === relicText(source, DEMO);
 async function scanStart(q) {
   if (job) throw new Error("已經在掃描中，請先暫停");
   if (q.relics.length < 3) throw new Error("至少要 3 顆");
-  const text = relicText(q.source, q.relics), stock = q.stock === "" || q.stock == null ? null : +q.stock, near = lastStart();
+  const text = relicText(q.source, q.relics), demo = isDemo(q.source, q.relics), stock = demo || q.stock === "" || q.stock == null ? null : +q.stock, near = demo ? null : lastStart();
   const J = job = {stop: false, n: 0, scanned: get("draft", {id: 0}).id}; state = {status: "building", scanned: J.scanned};
-  scan(J, q.source, text, !!q.odd, near != null ? near < 4500 : stock != null && stock < 1300, stock).catch(e => { state = {status: "error", message: String(e.message || e)} }).finally(() => { const again = J.swap; job = null; if (again) scanStart(q).catch(e => { state = {status: "error", message: e.message} }) });
+  scan(J, q.source, text, !demo && !!q.odd, near != null ? near < 4500 : stock != null && stock < 1300, stock).catch(e => { state = {status: "error", message: String(e.message || e)} }).finally(() => { const again = J.swap; job = null; if (again) scanStart(q).catch(e => { state = {status: "error", message: e.message} }) });
 }
 async function scan(J, source, text, odd, few, stock) {
   const kind = SOURCES.indexOf(source), cpuOnly = get("cpu", false), useGPU = !cpuOnly && !slowGPU && await gpuCheck();     /* 要在 prep 之前：它會載入範例 */
@@ -421,5 +423,5 @@ const API = {
     save("users", users().slice(1).concat(name)); const w = get("wish", null); if (w) save(own("wish", name), w); return {name} },
   "user/delete": () => { if (me === FIRST) throw new Error("第一個使用者不能刪除"); save("users", users().slice(1).filter(u => u !== me)); for (const k of OWN) { delete memory[own(k)]; try { localStorage.removeItem("nightcast-" + own(k)) } catch {} } save("user", FIRST); return {} },
   "shop/save": q => { if (!(q.flip >= 3 && q.flip <= 300 && q.jar >= 1 && q.jar <= 300)) throw new Error("數字不合理，全部解鎖時看板是 141、小壺是 69"); put("shop", {flip: q.flip, jar: q.jar}); return {} }};
-return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, me, run, relicText, gpuNote: () => gpuNote};
+return {api: async (path, q) => { if (!API[path]) throw new Error("網頁版沒有這個功能"); return structuredClone(await API[path](q) ?? {}) }, demo: DEMO, get, put, me, run, relicText, isDemo, gpuNote: () => gpuNote};
 })();

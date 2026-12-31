@@ -39,8 +39,8 @@ $("#cpu").checked=WEB.get("cpu",false);$("#cpu").onchange=e=>WEB.put("cpu",e.tar
 const ZIP="https://github.com/chu0406/nightcast/archive/refs/heads/main.zip",POOL={小壺普通:"小壺",小壺深夜:"小壺深夜",收藏家新:"新",收藏家舊:"舊",收藏家深夜:"收藏家深夜"};
 const stop=()=>source().startsWith("小壺")?"停在小壺商品列表":"停在收藏家看板";      // 和上方欄位的選項同一個寫法
 /* 指令直接寫在提示詞裡，AI 不用讀 AGENTS.md，比較省額度。改了 cli.py scan 的參數，這裡也要跟著改 */
-function prompt(relics){const stock=Math.round(+$("#stock").value),name=SRC.find(x=>x[0]===source())[1].replace("（至 1.02）","");
-  const cmd=["python3 cli.py",...(D.flip===141&&D.jar===69?[]:[`--flip ${D.flip} --jar ${D.jar}`]),"scan work/遺物.txt --minutes 0.8",...($("#odd").checked?["--window 0 9000"]:[]),...(stock>0?[`--stock ${stock}`]:[])].join(" ");
+function prompt(relics){const demo=WEB.isDemo(source(),relics),stock=demo?0:Math.round(+$("#stock").value),odd=!demo&&$("#odd").checked,name=SRC.find(x=>x[0]===source())[1].replace("（至 1.02）","");
+  const cmd=["python3 cli.py",...(demo||D.flip===141&&D.jar===69?[]:[`--flip ${D.flip} --jar ${D.jar}`]),"scan work/遺物.txt --minutes 0.8",...(odd?["--window 0 9000"]:[]),...(stock>0?[`--stock ${stock}`]:[])].join(" ");
   return SAY(["請解壓縮我上傳的 ZIP，在雲端環境實際執行裡面的 cli.py，幫我找《黑夜君臨》的種子。不用讀 AGENTS.md 和原始碼，照下面做就好。不能執行就直接說，不要自己推算。","",
     `1. 在 cli.py 所在的資料夾建立 work 資料夾，把下面內容存成 work/遺物.txt。這是我照順序買到的 ${relics.length} 顆「${name}」（${source()==="收藏家舊"?"有":"沒有"}「至 1.02」小字）：`,"```",`池: ${POOL[source()]}`,
     ...relics.map(r=>[r.color,...r.affixes.filter(Boolean).map(short)].join(" | ")),"```","",
@@ -60,6 +60,7 @@ $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.len
       el("li",{textContent:"用 AI 的網頁版開新對話，上傳 ZIP，貼上文字送出。抽到的遺物都填好了。目前只有免費版 Claude 測試通過。"}),
       el("li",{textContent:`AI 找到後，回到這裡按最上面的「${SES.seed?"修改":"我已經知道種子"}」，填入種子和位置，選「${stop()}」，再按「套用」。`}),
       el("li",{textContent:"接著就能在這裡選遺物、排路線。"})),
+    el("p",{className:"mut small",style:"margin:0 0 6px",textContent:"AI 可能要算十幾分鐘。電腦或較快的手機，直接按「開始找種子」通常更快。"}),
     el("p",{className:"warn small",style:"margin:0 0 12px",textContent:"填好之前，遊戲停在結果畫面，不要動也不要關。"}),
     el("details",{open:!ok},el("summary",{className:"small",textContent:"看複製的內容"}),t),
     el("div",{className:"row",style:"justify-content:flex-end;margin-top:12px"},el("button",{className:"go",textContent:"知道了",onclick:()=>d.close()})));
