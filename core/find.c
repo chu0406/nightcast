@@ -45,7 +45,8 @@ int main(int argc, char **argv) {
   }
   if (!nw) { puts("沒有目標"); return 1; }
   uint32_t *a = stream(seed, from + len + 8);
-  for (uint32_t o = from; o < from + len; o++) { Jar was; for (int p = 0; p < 2; p++) {
+  int any = 0; for (int t = 0; t < nw; t++) any |= w[t].mask;
+  for (uint32_t o = from; o < from + len; o++) { if (!(any >> (a[o] >> 30) & 1)) continue; Jar was; for (int p = 0; p < 2; p++) {
     int c, n[3]; roll(p, a + o, &c, n);
     for (int t = 0; t < nw; t++) {
       if ((w[t].mask >> c & 1) && covers(&w[t], n, 3)) printf("HIT|%d|%s|%u|%s|%s|%s|%s\n", t + 1, p ? "舊" : "新", o, COL[c], NAMES[n[0]], NAMES[n[1]], NAMES[n[2]]);

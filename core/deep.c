@@ -94,10 +94,12 @@ int main(int argc, char **argv) {
     for (int b = 0; b < t[k].nb; b++) for (int i = 0; DC[i].w; i++) no[k][i] |= match(DC[i].name, t[k].bad[b], t[k].bx[b]);
   }
   uint32_t *a = stream(strtoul(argv[2], 0, 0), from + len + 16);
-  for (uint32_t o = from; o < from + len; o++) for (int shop = 0; shop < 4; shop++) {
+  int any = 0; for (int k = 0; k < nt; k++) any |= t[k].mask;
+  for (uint32_t o = from; o < from + len; o++) { if (!(any >> (a[o + 2] >> 30) & 1)) continue; Deep was[2]; for (int shop = 0; shop < 4; shop++) {
     int board = shop & BOARD_BIT; if (board && cut(a[o], (const int[]){100, 500, 400, 0}) == 2) continue;      /* 小壺也出同一顆，就只列小壺 */
+    if (shop & OLD_BIT && was[board].ns == was[board].n) continue;                                             /* 沒有弱詞條，新舊池一定相同 */
     Deep d; deep_roll(a + o, shop, &d);
-    if (shop & OLD_BIT) { Deep e; deep_roll(a + o, board, &e); if (deep_same(&d, &e)) continue; }               /* 新池也出同一顆，就只列新池 */
+    if (!(shop & OLD_BIT)) was[board] = d; else if (deep_same(&d, &was[board])) continue;                      /* 新池也出同一顆，就只列新池 */
     for (int k = 0; k < nt; k++) {
       if (!(t[k].mask >> d.color & 1)) continue; int hit = 1, bad = 0, m[3] = {0};
       for (int w = 0; w < t[k].n && hit; w++) { for (int i = 0; i < d.n; i++) m[w] |= ok[k][w][d.strong[i]][d.e[i]] << i; hit = m[w] != 0; }
@@ -105,7 +107,7 @@ int main(int argc, char **argv) {
       if (!hit || bad || !assign(m, t[k].n, 0)) continue;
       char tag[64]; snprintf(tag, 64, "HIT|%d|%s%s", k + 1, board ? "收藏家" : d.size == 3 ? "皆可" : "小壺", shop & OLD_BIT ? "舊" : ""); show(tag, o, &d);
     }
-  }
+  } }
   return 0;
 }
 #endif

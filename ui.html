@@ -4,6 +4,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Nightcast"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="data:,">
 <style>
+.finding{opacity:.4;pointer-events:none}.looking{text-align:center;padding:26px 0}.looking progress{width:min(220px,70%)}
 :root{--bg:#f3f3ef;--card:#fff;--soft:#f7f7f4;--fg:#1d1f25;--mut:#666a74;--line:#dcdbd4;--acc:#3b5bdb;--on:#fff;--warn:#b54708;--bad:#d92d20;--ok:#177245;--old:#b54708;
  --r:#d9363e;--b:#2f7fd1;--y:#c98a00;--g:#2b9a5b}
 @media (prefers-color-scheme:dark){:root{--bg:#131419;--card:#1d1f26;--soft:#252831;--fg:#e9e9ec;--mut:#9ca0ab;--line:#353844;--acc:#7b93ff;--on:#10121a;--warn:#f3a45c;--bad:#ff7b72;--ok:#5fd39a;--old:#f3a45c;
@@ -322,10 +323,11 @@ function goalRow(g,i){const open=OPEN===i,d=el("div",{className:"goal"+(FILTER.g
   d.append(e);return d}
 for(const [id,kind] of [["#addn","普通"],["#addd","深夜"]])$(id).onclick=()=>{WISH.goals.unshift({kind,slots:[[],[],[]],colors:[],bad:[]});OPEN=0;FILTER.goal=null;drawWish()};
 let findNo=0;
-async function find(){const me=++findNo;if(!SES.seed)return drawHits();if(!wanted().length){HITS=null;PICK.clear();$("#total").textContent="";return drawHits()}
-  $("#total").textContent="查詢中…";try{const live=wanted(),keys=live.map(goalKey),r=await api("find",{seed:SES.seed,pos:SES.pos,far:+$("#far").value});if(me!==findNo)return;r.keys=keys;r.live=live;HITS=r;
+async function find(){const me=++findNo;$("#hits").classList.remove("finding");if(!SES.seed)return drawHits();if(!wanted().length){HITS=null;PICK.clear();$("#total").textContent="";return drawHits()}
+  $("#total").textContent="搜尋中…";HITS?$("#hits").classList.add("finding"):$("#hits").replaceChildren(el("div",{className:"looking mut"},el("div",{textContent:"正在找符合的遺物，請稍等…"}),el("progress",{ariaLabel:"搜尋中"})));
+  try{const live=wanted(),keys=live.map(goalKey),r=await api("find",{seed:SES.seed,pos:SES.pos,far:+$("#far").value});if(me!==findNo)return;r.keys=keys;r.live=live;HITS=r;
     for(const c of [...PICK])if(!r.rows.some(x=>x.code===c))PICK.delete(c);const y=scrollY;if(!document.activeElement?.closest?.(".goal .edit"))drawWish();drawHits();scrollTo(0,y)}
-  catch(e){if(me===findNo){$("#total").textContent="";say(e.message)}}}
+  catch(e){if(me===findNo){$("#total").textContent="";if(!HITS)drawHits();say(e.message)}}finally{if(me===findNo)$("#hits").classList.remove("finding")}}
 $("#far").onchange=()=>find();
 function drawHits(){const box=$("#hits"),f=$("#filters");drawPick();f.replaceChildren();
   if(!SES.seed){$("#total").textContent="";box.replaceChildren(el("p",{className:"mut",textContent:"先找到種子，這裡就會列出普通和深夜的目標。想要的清單可以先準備好。"}));return}
@@ -345,7 +347,8 @@ function hitRow(r){const want=new Set(r.goals.flatMap(g=>HITS.live[g]?.slots.fla
     el("div",{},el("div",{textContent:r.sigil?r.sigil+" 王證":num(r.murk)+" 暗痕"}),el("span",{className:"mut small"},r.sigil?"收藏家 ":"小壺 ",pool(r.kind||""))));return d}
 function drawPick(){$("#pickbar").hidden=$("#pick").hidden||!PICK.size;$("#picked").textContent=`已選 ${PICK.size} 顆`;$("#plan").textContent=PICK.size>1?"排路線（由近到遠一次拿）":"排路線"}
 $("#unpick").onclick=()=>{PICK.clear();drawHits()};
-$("#plan").onclick=act(async()=>{if(SES.route&&SES.at>0&&SES.at<SES.route.steps.length&&!await ask("目前的路線還沒跑完，要換成新的嗎？"))return;await plan([...PICK])});
+$("#plan").onclick=act(async()=>{if(SES.route&&SES.at>0&&SES.at<SES.route.steps.length&&!await ask("目前的路線還沒跑完，要換成新的嗎？"))return;
+  const b=$("#plan");b.disabled=true;b.textContent="排路線中…";try{await plan([...PICK])}finally{b.disabled=false;drawPick()}});
 /* 找回位置的候選：差整數頁的優先，其中「剛好少整數輪」最像按鍵精靈漏按 */
 const likely=f=>{const p=f.filter(x=>x.pages!=null&&Math.abs(x.pages)<=400),miss=x=>+!(x.pages>=0&&x.pages%4===0);return p.length?p.sort((a,b)=>miss(a)-miss(b)||Math.abs(a.pages)-Math.abs(b.pages)).slice(0,3):f.slice(0,4)};
 async function plan(codes){const r=await api("route",{seed:SES.seed,pos:SES.pos,in_jar:!!SES.in_jar,codes});r.in_jar=!!SES.in_jar;await setSes({...SES,route:r,at:0},true);PICK.clear();FIX=false;drawHits();show("run")}
