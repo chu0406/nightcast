@@ -102,6 +102,20 @@ def word_lists():
     return out
 
 
+def rules():
+    """{普通, 深夜: {詞條: [互斥群組, 位置]}}：同群組不會出現在同一顆；位置是位元，代表能當第幾條（普通：新池 1 2 4、舊池 8 16 32；深夜不分）。"""
+    text, out = (CORE / "data.h").read_text("utf-8"), {"普通": {}, "深夜": {}}
+    names = re.findall(r'^"(.+)",?$', text.split("NAMES[NNAMES]={")[1].split("};")[0], re.M)
+    for bit, t in enumerate(("T310", "T210", "T110", "T300", "T200", "T100")):
+        for i, group in re.findall(r"\{(\d+),\d+,(-?\d+)\}", text.split("E %s[]=" % t)[1].split(";")[0]):
+            out["普通"].setdefault(names[int(i)], [int(group), 0])[1] |= 1 << bit
+    text = (CORE / "deep_data.h").read_text("utf-8")
+    for t in ("DS", "DW"):
+        for group, name in re.findall(r'\{\d+,(\d+),"(.+)"\}', text.split("DE %s[]={" % t)[1].split("};")[0]):
+            out["深夜"][name] = [int(group), 7]
+    return out
+
+
 PLAIN = {}
 
 

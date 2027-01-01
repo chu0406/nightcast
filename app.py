@@ -52,6 +52,7 @@ for _l in (ROOT / "data" / "深夜詞條.txt").read_text("utf-8").splitlines():
         _k.append(_l.strip())
 KNOWN = {"普通": NAMES, "深夜": list(dict.fromkeys(DEEP["強"] + DEEP["弱"]))}
 MATCHERS, CURSES, NO_CURSE = {k: ocr.Matcher(v) for k, v in KNOWN.items()}, ocr.Matcher(DEEP["負"]), ocr.Matcher([])
+RULES = cli.rules()
 NOWINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
 
 
@@ -592,7 +593,7 @@ def api(path, q):
     pick_user(q.get("user"))
     draft = DRAFTS.setdefault(CTX.user, {"id": 0, "source": None, "relics": []})
     if path == "init":
-        return {"names": NAMES, "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "alias": ocr.ALIAS, "deep": KNOWN["深夜"], "strong": DEEP["強"], "curses": DEEP["負"], "wish": load_wish(), "history": history(),
+        return {"names": NAMES, "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "alias": ocr.ALIAS, "deep": KNOWN["深夜"], "strong": DEEP["強"], "curses": DEEP["負"], "rules": RULES, "wish": load_wish(), "history": history(),
                 "users": users(), "flip": flip_cost(), "jar": jar_cost(), "ocr": MAC, "draft": draft, "session": read_json(SESSION, None),
                 "start": last_start()}
     if path == "state":

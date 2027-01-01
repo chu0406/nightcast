@@ -25,7 +25,7 @@ int main(int argc, char **argv) {
   uint32_t seed = strtoul(argv[1], 0, 0), from = strtoul(argv[2], 0, 0), len = strtoul(argv[3], 0, 0);
   if (len > 50000000) { puts("個數最多 50000000"); return 1; }
   FILE *f = fopen(argv[4], "r"); if (!f) { printf("打不開 %s\n", argv[4]); return 1; }
-  static Goal w[64]; int nw = 0; char line[2048];
+  static Goal w[64]; int nw = 0; char line[4096];
   while (fgets(line, sizeof line, f) && nw < 64) {
     char *s = trim(line), *part[6] = {0}; int np = 0;
     if (!strncmp(s, "\xef\xbb\xbf", 3)) s += 3;

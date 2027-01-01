@@ -52,6 +52,7 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 .old{display:inline-block;font-size:12px;font-weight:700;line-height:1.5;border-radius:5px;padding:1px 7px;white-space:nowrap;background:var(--old);color:var(--on)}.now h1 .old{font-size:.72em;padding:2px 10px;border-radius:7px;vertical-align:.12em}
 .kind{display:inline-block;white-space:nowrap;font-weight:700}.now h1 .kind{margin:0 2px 0 8px}.oldnote{font-weight:700;color:var(--old)}
 .near{white-space:nowrap;font-weight:600}.levels{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}.chip{padding:3px 11px;border-radius:99px;font-size:13px}.chip.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.or{display:flex;align-items:center;justify-content:space-between;min-height:28px}
 .bads{display:grid;gap:3px;margin-top:6px}.bads label{display:flex;gap:7px;align-items:baseline}summary{cursor:pointer}
 .hit{display:grid;grid-template-columns:22px 84px 1fr 104px;gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:start;cursor:pointer}.hit:hover{background:var(--soft)}
 .hit input{width:18px;height:18px;margin-top:4px}.loops{font-size:20px;font-weight:700;line-height:1.2}.loops small{font-size:13px;font-weight:400}
@@ -130,12 +131,12 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
 </main></div>
-<script src="engine.js?v=90c62520"></script>
-<script src="api.js?v=8c65f28b"></script>
+<script src="engine.js?v=7e832a1f"></script>
+<script src="api.js?v=5a9b1be5"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
 const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
-let D={fold:{},alias:[],names:[],deep:[],strong:[],curses:[]},WISH={bad:[],goals:[]},SES={},HITS=null,PICK=new Set(),FILTER={kind:"",free:false,goal:null},OPEN=-1,DRAFT=0,SCANNED=false,LASTFOUND=null,busy=false,FIX=false;
+let D={rules:{},fold:{},alias:[],names:[],deep:[],strong:[],curses:[]},WISH={bad:[],goals:[]},SES={},HITS=null,PICK=new Set(),FILTER={kind:"",free:false,goal:null},OPEN=-1,DRAFT=0,SCANNED=false,LASTFOUND=null,busy=false,FIX=false;
 let ME=WEB.me;
 const onPhone=true;   // 網頁版沒有「連接手機」和「結束程式」
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.flat().filter(k=>k!=null&&k!==false));return e};
@@ -157,14 +158,14 @@ function field(kind,value,changed,opt={}){
   const box=el("div",{className:"aff"});let v=value||"",doubt=!!opt.doubt;
   const paint=()=>{box.className="aff"+(doubt?" doubt":"")+(v&&!listOf(kind()).includes(v)?" bad":"");
     const b=el("button",{type:"button",textContent:v?short(v):(opt.hint||"詞條"),className:v?"":"empty",onclick:edit});box.replaceChildren(b)};
-  const set=(x,quiet)=>{const same=x===v;v=x;if(!same||!quiet)doubt=false;paint();if(!same)changed?.(v)};
+  const set=(x,quiet)=>{const same=x===v;v=x;if(!same||!quiet)doubt=false;paint();if(!same)changed?.(v);else opt.idle?.()};
   function edit(){const i=el("input",{value:SAY(short(v)),placeholder:"打幾個字就會列出來"}),menu=el("div",{className:"menu"});let at=0,rows=[],closed=false;
     const find=()=>{const w=i.value.trim().split(/\s+/).map(plain).filter(Boolean),q=w.join("");
       const all=listOf(kind()).filter(n=>w.every(x=>plain(n).includes(x))).sort((a,b)=>(plain(b)===q)-(plain(a)===q)||plain(a).indexOf(w[0])-plain(b).indexOf(w[0])||a.length-b.length);rows=(i.value===SAY(short(v))&&v?listOf(kind()):all).slice(0,60);at=Math.max(0,rows.indexOf(v));draw()};
     const draw=()=>{menu.replaceChildren(...(rows.length?rows.map((n,k)=>el("div",{textContent:(D.strong.includes(n)&&kind()==="深夜"?"★ ":"")+short(n),className:k===at?"on":"",onmousedown:e=>{e.preventDefault();done(n)}})):[el("div",{className:"mut",textContent:"找不到，換幾個字試試"})]));menu.children[at]?.scrollIntoView({block:"nearest"})};
     const done=x=>{if(closed)return;closed=true;set(x)};
     i.oninput=()=>{find();if(rows.length)at=0;draw()};i.onkeydown=e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){at=Math.min(rows.length-1,Math.max(0,at+(e.key==="ArrowDown"?1:-1)));draw();e.preventDefault()}
-      else if(e.key==="Enter"){e.preventDefault();done(i.value.trim()?rows[at]??v:"")}else if(e.key==="Escape"){closed=true;paint()}};
+      else if(e.key==="Enter"){e.preventDefault();done(i.value.trim()?rows[at]??v:"")}else if(e.key==="Escape"){closed=true;paint();opt.idle?.()}};
     i.onblur=()=>{if(closed)return;const t=i.value.trim();if(!t)done("");else if(t===SAY(short(v))){closed=true;set(v)}else done(listOf(kind()).find(n=>SAY(short(n))===t)??(rows.length===1?rows[0]:v))};
     box.replaceChildren(i,menu);find();i.focus();i.select()}
   paint();return Object.assign(box,{get:()=>v,doubt:()=>doubt,edit})}
@@ -248,7 +249,15 @@ async function setSes(s,keep){SES=s;if(!keep){HITS=null;PICK.clear()}drawCtx();a
 
 /* ---------- 2 選遺物 ---------- */
 const base=n=>n.replace(/＋[１２３４]$/,""),family=(kind,n)=>listOf(kind).filter(x=>base(x)===base(n)).sort();
-const slotText=s=>{const b=base(s[0]);return s.length>1&&s.every(x=>base(x)===b)?short(b)+" "+s.map(x=>x.slice(b.length)||"無加號").join("／"):s.map(short).join(" 或 ")};
+/* 一格可以放幾種詞條，抽到任一個都算。同一種的不同等級收在一起，照加入的順序排 */
+const groups=s=>{const m=new Map;for(const x of new Set(s)){const b=base(x);m.has(b)?m.get(b).push(x):m.set(b,[x])}return [...m.values()].map(g=>g.sort())},tidy=s=>groups(s).flat();
+const groupText=g=>{const b=base(g[0]);return g.length>1?short(b)+" "+g.map(x=>x.slice(b.length)||"無加號").join("／"):short(g[0])},slotText=s=>groups(s).map(groupText).join(" 或 ");
+/* 遊戲裡不會出現在同一顆的：同群組的詞條，還有普通遺物排不進第 1～3 條的組合。回傳每一格抽不到的選項；整顆都不可能就回傳 null */
+function dead(g){const S=g.slots.filter(s=>s.length),R=D.rules[g.kind]||{},live=S.map(()=>new Set),pick=[];
+  const fit=(i,used,at)=>i===pick.length||[1,2,4].some(b=>!(used&b)&&(pick[i][1]>>at)&b&&fit(i+1,used|b,at));
+  const go=i=>{if(i===S.length){if(fit(0,0,0)||fit(0,0,3))pick.forEach((r,k)=>live[k].add(r[2]));return}
+    for(const x of S[i]){const r=R[x]||[x,63];if(pick.some(p=>p[0]===r[0]))continue;pick.push([...r,x]);go(i+1);pick.pop()}};
+  go(0);return S.length&&!live[0].size?null:S.map((s,i)=>s.filter(x=>!live[i].has(x)))}
 let wishTimer;function saveWish(){clearTimeout(wishTimer);$("#saved").textContent="";wishTimer=setTimeout(act(async()=>{await api("wish/save",{wish:{...WISH,goals:WISH.goals.filter(g=>g.slots.some(s=>s.length))}});$("#saved").textContent="已儲存";if(SES.seed)await find()}),700)}
 function badList(on,changed){return D.curses.map(b=>el("label",{},el("input",{type:"checkbox",checked:on.includes(b),onchange:e=>changed(b,e.target.checked)}),el("span",{textContent:b})))}
 function drawWish(){$("#commonn").textContent=WISH.bad.length;$("#common").replaceChildren(...badList(WISH.bad,(b,on)=>{WISH.bad=on?[...WISH.bad,b]:WISH.bad.filter(x=>x!==b);$("#commonn").textContent=WISH.bad.length;saveWish()}));
@@ -278,7 +287,7 @@ function readWish(text){const goals=[],no=[],C={红:"紅",蓝:"藍",黄:"黃",�
     const g={kind,...(off?{off:true}:{}),slots:[],colors:[...new Set([...p[1]].map(x=>C[x]||x).filter(x=>COLORS.includes(x)))],bad:[]};let ok=true;
     if(!g.colors.length&&p[1]!=="任意"){no.push(p[1]||l.slice(0,30));continue}
     for(const x of p.slice(2)){if(/^不要/.test(x)){if(kind==="深夜")g.bad=bads(x.replace(/^不要\s*[:：]?/,""));continue}if(!x)continue;
-      const s=x.split(/ 或 | \/ /).map(t=>{const f=whole(listOf(kind),t);if(!f){no.push(t);ok=false}return f});if(ok)g.slots.push([...new Set(s)].sort())}
+      const s=x.split(/ 或 | \/ /).map(t=>{const f=whole(listOf(kind),t);if(!f){no.push(t);ok=false}return f});if(ok)g.slots.push(tidy(s))}
     if(ok&&g.slots.length&&g.slots.length<=3)goals.push(g);else if(ok)no.push(l.slice(0,30))}
   for(const g of goals)g.bad=g.bad.filter(b=>!common.includes(b));return {goals,common,no}}
 $("#wsave").onclick=act(()=>{if(!WISH.goals.some(g=>g.slots.some(s=>s.length)))throw new Error("清單是空的，先新增想要的遺物");
@@ -287,7 +296,7 @@ $("#wload").onclick=()=>$("#wfile").click();
 $("#wfile").onchange=act(async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;if(f.size>200000)throw new Error("這個檔案太大，不像目標清單");
   const r=readWish(await f.text());if(!r.goals.length)throw new Error("讀不到目標。"+(r.no.length?"認不出："+r.no.slice(0,5).join("、"):"要選之前存成的 .txt"));
   /* 接在現有清單後面，重複的略過；原本是空的或只有範例，就直接換成檔案的 */
-  const old=isExample()?[]:WISH.goals.filter(g=>g.slots.some(s=>s.length)),key=g=>JSON.stringify([g.kind,g.slots.filter(s=>s.length),[...g.colors].sort()]),have=new Set(old.map(key));
+  const old=isExample()?[]:WISH.goals.filter(g=>g.slots.some(s=>s.length)),key=g=>JSON.stringify([g.kind,g.slots.filter(s=>s.length).map(s=>[...s].sort()),[...g.colors].sort()]),have=new Set(old.map(key));
   if(!old.length)WISH.bad=r.common;const add=r.goals.filter(g=>!have.has(key(g))&&have.add(key(g)));
   if(old.length)for(const g of add)if(g.kind==="深夜")g.bad=D.curses.filter(b=>!WISH.bad.includes(b)&&(g.bad.includes(b)||r.common.includes(b)));
   const all=[...old,...add];WISH.goals=all.slice(0,60);OPEN=-1;FILTER.goal=null;drawWish();saveWish();
@@ -303,8 +312,17 @@ function goalRow(g,i){const open=OPEN===i,d=el("div",{className:"goal"+(FILTER.g
     el("span",{className:near==="沒有"?"mut":"near",textContent:near})));
   if(!open)return d;
   const up=()=>saveWish(),e=el("div",{className:"edit"});while(g.slots.length<3)g.slots.push([]);
-  g.slots.forEach((s,k)=>{const w=el("div"),paint=()=>{const f=field(()=>g.kind,g.slots[k][0],v=>{g.slots[k]=v?[v]:[];paint();up()},{hint:k?"沒有就留空":"第 1 條詞條"}),fam=g.slots[k][0]?family(g.kind,g.slots[k][0]):[];
-      w.replaceChildren(f,...(fam.length>1?[el("div",{className:"levels"},el("span",{className:"mut small",textContent:"這些都可以："}),...fam.map(n=>el("button",{className:"chip"+(g.slots[k].includes(n)?" on":""),textContent:n.slice(base(n).length)||"無加號",onclick:()=>{const now=g.slots[k];const next=now.includes(n)?now.filter(x=>x!==n):[...now,n];if(!next.length)return;g.slots[k]=next.sort();paint();up()}})))]:[]))};paint();e.append(w)});
+  const clash=el("p",{className:"warn small",style:"margin:0"}),check=()=>{const x=dead(g),all=x?.flat()||[];clash.hidden=x&&!all.length;
+    clash.textContent=x?`${groups(all).map(s=>`「${groupText(s)}」`).join("、")}和其他格的詞條不會出現在同一顆，選了也抽不到。`:"這幾格的詞條不會出現在同一顆遺物上，這樣找不到，請換掉其中一格。"};
+  g.slots.forEach((_,k)=>{const w=el("div");
+    const paint=more=>{const G=groups(g.slots[k]),put=(j,list)=>{g.slots[k]=tidy(Object.assign([...G],{[j]:list}).flat());paint();check();up()};
+      const one=(now,j)=>{const fam=now[0]?family(g.kind,now[0]):[],f=field(()=>g.kind,now[0],v=>put(j,v?[v]:[]),{hint:k||j?"沒有就留空":"第 1 條詞條",idle:()=>{if(!now[0]&&j)paint()}});
+        return el("div",{},j?el("div",{className:"or mut small"},"或",now[0]?el("button",{className:"link",textContent:"✕",title:"刪掉這個",ariaLabel:"刪掉這個",onclick:()=>put(j,[])}):null):null,f,
+          fam.length>1?el("div",{className:"levels"},el("span",{className:"mut small",textContent:"這些都可以："}),...fam.map(n=>el("button",{className:"chip"+(now.includes(n)?" on":""),textContent:n.slice(base(n).length)||"無加號",disabled:!now.includes(n)&&g.slots[k].length>=8,onclick:()=>{const next=now.includes(n)?now.filter(x=>x!==n):[...now,n];if(next.length)put(j,next)}}))):null)};
+      w.replaceChildren(...(G.length?G:[[]]).map(one),...(more?[one([],G.length)]:G.length&&g.slots[k].length<8?[el("button",{className:"link small",textContent:"＋ 或者…",title:"這一格也接受別的詞條",onclick:()=>paint(true)})]:[]));
+      if(more)w.lastChild.querySelector(".aff").edit()};
+    paint();e.append(w)});
+  e.append(clash);check();
   e.append(el("div",{className:"row"},el("span",{className:"mut",textContent:"顏色"}),colorPick(g.colors,v=>{g.colors=v;up()},true),el("span",{className:"mut small",textContent:"都不選＝不限"})));
   if(g.kind==="深夜")e.append(el("details",{},el("summary",{textContent:`只有這顆另外不要的負面效果（${g.bad.length}）`}),el("div",{className:"bads"},...D.curses.filter(b=>!WISH.bad.includes(b)).map(b=>el("label",{},el("input",{type:"checkbox",checked:g.bad.includes(b),onchange:x=>{g.bad=x.target.checked?[...g.bad,b]:g.bad.filter(y=>y!==b);up()}}),el("span",{textContent:b}))))));
   e.append(el("div",{className:"row"},HITS&&near&&near!=="沒有"?el("button",{textContent:FILTER.goal===i?"顯示全部":"只看這個目標",onclick:()=>{FILTER.goal=FILTER.goal===i?null:i;drawWish();drawHits()}}):null,el("button",{textContent:"刪除",onclick:()=>{WISH.goals.splice(i,1);OPEN=-1;FILTER.goal=null;drawWish();up()}}),el("button",{textContent:"收合",onclick:()=>{OPEN=-1;drawWish()}})));
