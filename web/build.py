@@ -8,6 +8,7 @@ WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent
 sys.path.insert(0, str(ROOT))
 import cli, ocr
+UI = re.sub(r"/\*mac\{\*/.*?/\*\}mac\*/", "", (ROOT / "ui.html").read_text("utf-8"), flags=re.S)      # 去掉 Mac 版才有的功能
 OUT = ROOT / "work" / "web"
 DOCS = ROOT / "docs"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -33,7 +34,7 @@ from opencc import OpenCC
 WORDS = [("ＨＰ", "血量"), ("ＦＰ", "专注值"), ("絕活", "绝招"), ("透過", "通过"), ("對著", "对着"), ("設定", "设置"), ("範例", "示例"), ("程式", "程序"), ("貼上", "粘贴"),
          ("儲存", "保存"), ("顯示卡", "显卡"), ("重新整理", "刷新"), ("資料", "数据"), ("連線", "连接"), ("紀錄", "记录"), ("螢幕", "屏幕"), ("原始碼", "源代码"), ("「", "“"), ("」", "”")]
 t2s = OpenCC("t2s").convert
-used = {c for f in (ROOT / "ui.html", WEB / "api.js", WEB / "photo.js", WEB / "extra.js", WEB / "extra.html", WEB / "cam.js", WEB / "log.txt", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
+used = set(UI) | {c for f in (WEB / "api.js", WEB / "photo.js", WEB / "extra.js", WEB / "extra.html", WEB / "cam.js", WEB / "log.txt", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
 CN = {c: t2s(c) for c in sorted(used) if t2s(c) != c}
 b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
 data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"], "rules": cli.rules(),
@@ -41,7 +42,7 @@ data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] +
 (DOCS / "engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/，GPL-3.0-only */\nconst ENGINE = " + json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
 
 # 畫面
-page = (ROOT / "ui.html").read_text("utf-8")
+page = UI
 
 
 def swap(a, b):

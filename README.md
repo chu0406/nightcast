@@ -37,11 +37,29 @@
 - 想連選遺物、排路線都交給 AI，改用[提問範本](提問範本.md)。給 AI 看的規則在 [AGENTS.md](AGENTS.md)。
 
 ## 用 app（Mac）
-功能和網頁版一樣。雙擊 `啟動.command`，需要 Xcode Command Line Tools。第一次被系統擋下時，改在終端機執行一次 `bash 啟動.command`。
+功能和網頁版一樣，另外多了[自動跑輪](#自動跑輪只有-mac-版)。雙擊 `啟動.command`，需要 Xcode Command Line Tools。第一次被系統擋下時，改在終端機執行一次 `bash 啟動.command`。
 
 **手機拍照**：在「設定」按「連接手機」，連同一個 Wi-Fi 掃 QR code。照片會傳到電腦，用 macOS 內建的 Vision 辨識，辨識完就刪除。網址含密鑰，不要給別人。
 
 **多個使用者**：在「設定」切換。`user/` 是「我」，其他人在 `users/名字/`。
+
+### 自動跑輪（只有 Mac 版）
+用 [chiaki-ng](https://github.com/chiaki-ng/chiaki-ng) 把 PS5 畫面連到 Mac，再讓小視窗自動長按 R1，不用自己數幾輪。只送鍵盤按鍵給 chiaki-ng，不碰遊戲、存檔或封包。買遺物和核對還是要自己來。
+
+> ⚠️ **有帳號風險，請自己決定要不要用。** chiaki-ng 不是 Sony 官方程式，[PSN 服務條款](https://www.playstation.com/en-tw/legal/psnterms)禁止用未授權的軟體連線（1.7）和用機器人或腳本跟遊戲內容互動（10.6），最嚴重可能停權。不想冒險就自己按，路線完全一樣。
+
+**第一次設定**
+1. 照[官方說明](https://github.com/chiaki-ng/chiaki-ng/blob/main/docs/setup/configuration.md)安裝 chiaki-ng（要 Apple 晶片和 macOS 15 以上）並連上 PS5。註冊時出現「Can't assign requested address」的話，把 Host 改成 PS5 的 IP。R1 要維持預設的鍵盤 **3**。
+2. 到「系統設定 → 隱私權與安全性 → 輔助使用」打開「終端機」，再用 Cmd+Q 結束終端機，重開 Nightcast。
+
+**使用**
+1. 輸入法切到 **ABC**，遊戲停在第 1 頁。chiaki-ng 不要用全螢幕，不然可能看不到小視窗。
+2. 在跑輪的步驟按「**用小視窗自動跑 N 輪**」，輪數會自動帶入，再到小視窗按「**開始**」。用手機看路線時也能按，視窗會開在電腦上。
+3. 跑完會停在第 4 頁，**最後那一下 R1（鍵盤 3）還是要自己按**。
+
+- **第一次先跑 5 輪**，看每一輪是不是都有翻到第 4 頁。沒有的話，把「按住」從 550 ms 調長，例如 700 或 800。網路越不穩，要越長。
+- 跑的時候不要點別的視窗。點了會停下來，並填好剩下的輪數，再按「開始」會接著跑。
+- 小視窗看不到遊戲畫面，漏按或斷線都不會發現，所以買完一定要核對。
 
 Linux 可以用 `python3 cli.py -h`，需要 C 編譯器。Windows 請用網頁版。
 
