@@ -248,7 +248,31 @@ def last_start():
     return None
 
 
+def mac_tool(name, *frameworks):
+    """編譯 core/ 裡只有 Mac 能用的工具（.m），回傳執行檔。"""
+    exe = BIN / name
+    mark, key, fresh = cli.stamp(exe)
+    if not fresh:
+        BIN.mkdir(exist_ok=True)
+        r = subprocess.run(["clang", "-O3", "-fobjc-arc", *(x for f in frameworks for x in ("-framework", f)), str(CORE / (name + ".m")), "-o", str(exe)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError("編譯失敗：\n" + r.stderr[-1500:])
+        mark.write_text(key)
+    return exe
+
+
+class NoGPU(Exception):
+    """顯示卡不能用或比處理器慢，改用處理器。"""
+
+
+def speed_text(speed):
+    return "每秒 %s 萬個" % format(round(speed / 1e4), ",")
+
+
 class Scan:
+    gpu_ok = MAC                     # 這次開程式期間，顯示卡能不能用
+
     def __init__(self):
         self.thread, self.quit, self.proc = None, threading.Event(), None
         self.state, self.user, self.draft = {"status": "idle"}, ME, None
@@ -267,20 +291,10 @@ class Scan:
         BATCHES.mkdir(parents=True, exist_ok=True)
         name = next((p.stem for p in BATCHES.glob("*.txt") if p.read_text("utf-8-sig") == full), None) or next_name()
         (BATCHES / (name + ".txt")).write_text(full, "utf-8")
-        near, phases = last_start(), []
-        if odd:
-            phases = [("更大範圍", (0, 9000))]
-        else:
-            if near:
-                x = near - (flip_cost() - jar_cost() if source.startswith("小壺") else 0)
-                phases.append(("上次的起點附近", (max(0, x - 60), x + 60)))
-            if not near and stock is not None and stock < cli.FEW:
-                phases.append(("前面的起點", cli.low(stock)))              # 倉庫少：先找前面
-            phases += [("常見的起點", cli.WINDOW), ("更大範圍", cli.wide(stock))]
         self.user = getattr(CTX, "user", ME)
         self.quit.clear()
         self.state = {"status": "building"}
-        self.thread = threading.Thread(target=self.run, args=(source, text, name, len(relics), phases, odd, stock), daemon=True)
+        self.thread = threading.Thread(target=self.run, args=(source, text, name, last_start(), odd, stock), daemon=True)
         self.thread.start()
 
     def stop(self):
@@ -290,40 +304,127 @@ class Scan:
         if self.thread:
             self.thread.join(20)
 
-    def run(self, source, text, name, count, phases, odd, stock):
+    @staticmethod
+    def cpu_plan(source, near, odd, stock):
+        """處理器的掃描順序：[(說明, 起點範圍, 種子範圍, 這一段第幾塊, 這一段共幾塊)]。起點範圍小比較快，所以先掃最常見的起點。"""
+        phases = []
+        if odd:
+            phases = [("更大範圍", (0, 9000))]
+        else:
+            if near:
+                x = near - (flip_cost() - jar_cost() if source.startswith("小壺") else 0)
+                phases.append(("上次的起點附近", (max(0, x - 60), x + 60)))
+            if not near and stock is not None and stock < cli.FEW:
+                phases.append(("前面的起點", cli.low(stock)))              # 倉庫少：先找前面
+            phases += [("常見的起點", cli.WINDOW), ("更大範圍", cli.wide(stock))]
+        hot, rest = cli.chunks()
+        wide = phases[-1]                                    # 先用平常的起點掃完所有種子，最後才放寬起點
+        todo = [(p, w, c, k, len(hot)) for p, w in (phases[:-1] or phases) for k, c in enumerate(hot)]
+        few = phases[0][0] == "前面的起點"
+        if len(phases) > 1 and not few:
+            todo += [("前面的起點", cli.LOW, c, k, len(hot)) for k, c in enumerate(hot)]
+        for usual in ([phases[0], phases[1]] if few else [(phases[:-1] or phases)[-1]]):
+            todo += [("其餘種子", usual[1], c, k, len(rest)) for k, c in enumerate(rest)]
+        if len(phases) > 1:
+            todo += [(wide[0], wide[1], c, k, len(hot) + len(rest)) for k, c in enumerate(hot + rest)]
+        return todo
+
+    @staticmethod
+    def gpu_plan(near, odd, stock):
+        """顯示卡的掃描順序，格式同 cpu_plan。起點範圍大小幾乎不影響速度，所以一次掃完（和網頁版的 plan 相同）。"""
+        hot, rest = cli.chunks()
+        reach = 5000 if stock is None else cli.reach(stock)
+        if near:
+            reach = max(reach, near + 60)
+        far = max(cli.WIDE[1], reach)
+        parts = [("常見的種子", (0, 9000), hot), ("其他種子", (0, 9000), rest)] if odd else (
+            [("常見的種子", (0, reach), hot)] + ([("常見的種子，更後面的起點", (reach - 10, far), hot)] if reach < far else []) + [("其他種子", (0, far), rest)])
+        return [(p, w, c, k, len(part)) for p, w, part in parts for k, c in enumerate(part)]
+
+    def open_gpu(self, source, d):
+        """開啟顯示卡程式，回傳處理器估計每秒幾個；不能用就丟 NoGPU。"""
+        try:
+            exe = mac_tool("gpu", "Foundation", "Metal")
+        except (OSError, RuntimeError) as e:
+            raise NoGPU(str(e)) from None
+        self.proc = subprocess.Popen([str(exe), source, "input.txt"], cwd=d, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        out = ""
+        for line in self.proc.stdout:
+            line = line.decode("utf-8", "replace")
+            if line.startswith("READY"):
+                return float(line.split()[1])
+            out += line
+            if line.startswith("BITS"):
+                cli_call(cli.scan_result, line + "NONE")         # 線索太少就說明原因
+        raise NoGPU(out.strip() or "顯示卡程式沒有回應")
+
+    def gpu_chunk(self, a, b, window):
+        """掃一段，回傳和 core/scan.c 相同格式的輸出。"""
+        try:
+            self.proc.stdin.write(b"%d %d %d %d\n" % (a, b, *window))
+            self.proc.stdin.flush()
+        except OSError:
+            raise NoGPU("顯示卡程式中斷") from None
+        out = ""
+        for line in self.proc.stdout:
+            line = line.decode("utf-8", "replace")
+            if line.startswith("END"):
+                return out or "NONE"
+            out += line
+        raise NoGPU(out.strip() or "顯示卡程式中斷")
+
+    def close_proc(self):
+        p = self.proc
+        if p and p.poll() is None:
+            p.terminate()
+            p.wait(10)
+        for f in (p.stdin, p.stdout) if p else ():
+            try:
+                f and f.close()
+            except OSError:
+                pass
+
+    def run(self, source, text, name, near, odd, stock):
         CTX.user = self.user
         try:
-            exe, d = cli_call(cli.build, "scan"), work_dir("掃描")
-            (d / "input.txt").write_text(text, "utf-8")
-            hot, rest = cli.chunks()
-            wide = phases[-1]                                    # 先用平常的起點掃完所有種子，最後才放寬起點
-            todo = [(p, w, c, k, len(hot)) for p, w in (phases[:-1] or phases) for k, c in enumerate(hot)]
-            few = phases[0][0] == "前面的起點"
-            if len(phases) > 1 and not few:
-                todo += [("前面的起點", cli.LOW, c, k, len(hot)) for k, c in enumerate(hot)]
-            for usual in ([phases[0], phases[1]] if few else [(phases[:-1] or phases)[-1]]):
-                todo += [("其餘種子", usual[1], c, k, len(rest)) for k, c in enumerate(rest)]
-            if len(phases) > 1:
-                todo += [(wide[0], wide[1], c, k, len(hot) + len(rest)) for k, c in enumerate(hot + rest)]
-            mark, key = d / "progress.json", [source, text, phases, "順序4"]
-            saved = read_json(mark, {})
-            i = saved["done"] if saved.get("key") == json.loads(json.dumps(key)) else 0
             if MAC:
                 subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
-            first, t0 = i, time.time()
-            while i < len(todo):
+            if self.gpu_ok:
+                try:
+                    return self.search(source, text, name, near, odd, stock, True)
+                except NoGPU as e:
+                    Scan.gpu_ok = False
+                    print("不用顯示卡，改用處理器：%s" % e, file=sys.stderr)
+            if not self.quit.is_set():
+                self.state = {"status": "building"}
+            self.search(source, text, name, near, odd, stock, False)
+        except Exception as e:                                   # 顯示在畫面上
+            self.state = {"status": "error", "message": str(e)}
+
+    def search(self, source, text, name, near, odd, stock, gpu):
+        d, how = work_dir("掃描"), "顯示卡" if gpu else "處理器"
+        (d / "input.txt").write_text(text, "utf-8")
+        todo = self.gpu_plan(near, odd, stock) if gpu else self.cpu_plan(source, near, odd, stock)
+        mark, key = d / "progress.json", [source, text, near, odd, stock, how, "順序5"]
+        saved = read_json(mark, {})
+        i = saved["done"] if saved.get("key") == key else 0
+        try:
+            cpu = self.open_gpu(source, d) if gpu else 0
+            exe = None if gpu else cli_call(cli.build, "scan")
+            t0, seeds, speed = time.time(), 0, 0
+            while i < len(todo) and not self.quit.is_set():
                 phase, window, (a, b), k, total = todo[i]
-                rate = (i - first) / (time.time() - t0) if i > first else 0
-                self.state = {"status": "running", "phase": phase, "percent": round(100 * k / total, 1), "batch": name,
-                              "eta": int((total - k) / rate) if rate else None}
+                left = sum(y - x for p, _, (x, y), _, _ in todo[i:] if p == phase)
+                self.state = {"status": "running", "phase": phase + ("（%s%s）" % (how, speed_text(speed)) if speed else ""), "percent": round(100 * k / total, 1),
+                              "batch": name, "eta": int(left / speed) if speed else None}
+                if gpu:
+                    out = self.gpu_chunk(a, b, window)
+                else:
+                    self.proc = subprocess.Popen([exe, source, "input.txt", str(a), str(b), *map(str, window)], cwd=d, stdout=subprocess.PIPE, **NOWINDOW)
+                    out = self.proc.communicate()[0].decode("utf-8", "replace")
                 if self.quit.is_set():
                     break
-                self.proc = subprocess.Popen([exe, source, "input.txt", str(a), str(b), *map(str, window)], cwd=d,
-                                             stdout=subprocess.PIPE, **NOWINDOW)
-                out = self.proc.communicate()[0].decode("utf-8", "replace")
-                if self.quit.is_set():
-                    break
-                hits = cli_call(cli.scan_result, out)
+                secs, hits = time.time() - t0, cli_call(cli.scan_result, out)
                 if hits:
                     seed, pos, after = hits[0]
                     mark.unlink(missing_ok=True)
@@ -332,17 +433,26 @@ class Scan:
                            "now": int(after) + (jar_cost() if in_jar else flip_cost()), "source": source, **({"odd": True} if odd else {}), **({"stock": stock} if stock is not None else {})}
                     write_json(HISTORY, history() + [rec])
                     write_json(SESSION, {"id": secrets.token_hex(4), "seed": seed, "pos": rec["now"], "in_jar": in_jar})
-                    self.state = {"status": "found", "many": len(hits) > 1, "secs": int(time.time() - t0), **rec}
+                    took = "%.1f 秒" % secs if secs < 90 else "%d 分鐘" % round(secs / 60)
+                    self.state = {"status": "found", "many": len(hits) > 1, "secs": int(secs), **rec,
+                                  "note": "（%s%s，%s找到）" % (how, speed_text(speed) if speed else "", took)}
                     return
-                i += 1
+                i, seeds = i + 1, seeds + b - a
+                speed = seeds / secs
                 mark.write_text(json.dumps({"key": key, "done": i}, ensure_ascii=False), "utf-8")
+                if gpu and secs > 3 and speed < cpu:
+                    raise NoGPU("顯示卡%s，處理器估計%s" % (speed_text(speed), speed_text(cpu)))
             if self.quit.is_set():
                 self.state = {"status": "paused"}
             else:
                 mark.unlink(missing_ok=True)
                 self.state = {"status": "notfound"}
-        except Exception as e:                                   # 顯示在畫面上
-            self.state = {"status": "error", "message": str(e)}
+        except (NoGPU, ValueError):
+            if not self.quit.is_set():
+                raise
+            self.state = {"status": "paused"}                    # 按暫停會關掉掃描程式，不算失敗
+        finally:
+            self.close_proc()
 
 
 SCAN = Scan()
@@ -480,16 +590,7 @@ DRAFTS = {}                              # 每個使用者正在輸入的遺物�
 def ocr_tool():
     if not MAC:
         raise RuntimeError("照片辨識目前只支援 Mac")
-    exe, src = BIN / "ocr", CORE / "ocr.m"
-    mark, key, fresh = cli.stamp(exe)
-    if not fresh:
-        BIN.mkdir(exist_ok=True)
-        r = subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "Vision",
-                            str(src), "-o", str(exe)], capture_output=True, text=True)
-        if r.returncode:
-            raise RuntimeError("照片辨識編譯失敗：\n" + r.stderr[-1500:])
-        mark.write_text(key)
-    return exe
+    return mac_tool("ocr", "Foundation", "Vision")
 
 
 OCR_LOCK = threading.Lock()
