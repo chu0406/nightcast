@@ -66,3 +66,5 @@ $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.len
     el("div",{className:"row",style:"justify-content:flex-end;margin-top:12px"},el("button",{className:"go",textContent:"知道了",onclick:()=>d.close()})));
   d.onclose=()=>d.remove();document.body.append(d);d.showModal()});
 }
+/* ---------- 更新日誌：內容在 web/log.txt ---------- */
+$("#logopen").onclick=()=>$("#log").showModal();$("#logclose").onclick=()=>$("#log").close();
