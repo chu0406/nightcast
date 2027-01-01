@@ -11,7 +11,7 @@
 route 的「目標」直接抄 find 列出的代號：174615新、147856舊、518725小壺、334740收藏家；後面加「舊」是舊池，例如 518725小壺舊。
 預設用暗痕補位置與核對（不花王證）；--sigil 改用舊的王證走法。
 """
-import argparse, difflib, hashlib, re, subprocess, sys, time
+import argparse, difflib, hashlib, platform, re, subprocess, sys, time
 from pathlib import Path
 
 import murk
@@ -59,7 +59,10 @@ def build(name):
     mark, key, fresh = stamp(exe)
     if fresh:
         return str(exe)
-    for native in ("-march=native", "-mcpu=native", None):
+    flags = ["-march=native", "-mcpu=native"]
+    if platform.machine() in ("arm64", "aarch64"):       # Apple 晶片用 -mcpu，在 M3 上實測約快一倍
+        flags.reverse()
+    for native in flags + [None]:
         cmd = ["cc", "-O3", "-pthread"] + ([native] if native else []) + [str(src), "-o", str(exe), "-lm"]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if not r.returncode:

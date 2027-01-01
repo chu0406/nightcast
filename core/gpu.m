@@ -25,6 +25,7 @@ static void setup(void) {                                       /* 依目前的 
 }
 
 /* 掃 count 個種子，候選用完整規則核對，符合就印 FOUND。size：同時開幾個執行緒 */
+static int quiet;                                               /* 自我檢查時不印範例的答案 */
 static void batch(uint32_t seed, uint32_t count, uint32_t lo, uint32_t hi, uint32_t size) {
   uint32_t n;
   @autoreleasepool {
@@ -46,7 +47,7 @@ static void batch(uint32_t seed, uint32_t count, uint32_t lo, uint32_t hi, uint3
   const uint32_t *h = hbuf.contents;
   for (uint32_t i = 0; i < n; i++) {
     uint32_t *a = stream(h[2 * i], h[2 * i + 1] + TOT + 16); int len = all(a + h[2 * i + 1]); free(a);
-    if (len) report(h[2 * i], h[2 * i + 1], len);
+    if (len && quiet) nfound++; else if (len) report(h[2 * i], h[2 * i + 1], len);
   }
 }
 
@@ -56,7 +57,7 @@ static void self_test(void) {
              "綠 | 出擊時，武器戰技改為「風暴足」 ※僅限能使用的武器類別\n紅 | 對陷入凍傷的敵人，能強化攻擊\n綠 | 出擊時，會持有「雷油脂」 | 自然累積絕活量表＋３\n";
   int keep = K; FILE *f = fmemopen(t, strlen(t), "r"); K = JN;
   if (!f || read_relics(f)) fail(@"自我檢查讀不到範例");
-  fclose(f); prepare_all(); setup(); nfound = 0; batch(0xC687D700u, 256, 0, 5000, 64);
+  fclose(f); prepare_all(); setup(); nfound = 0; quiet = 1; batch(0xC687D700u, 256, 0, 5000, 64); quiet = 0;
   if (nfound != 1) fail(@"算出來的答案不對");
   K = keep; NW = NC = TOT = 0; nfound = 0;
 }
