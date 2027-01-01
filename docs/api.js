@@ -148,18 +148,84 @@ fn inside(i: u32, x: u32) -> bool {
     }
   }
 }`;
+/* 快的寫法，結果和上面完全相同。慢的主因是等記憶體：每個種子要 2.5 KB，同時算太多個，顯示卡的快取就放不下。所以
+   ① 只開 size 個執行緒，每個輪流算很多個種子  ② 一次讀寫 4 組  ③ 最嚴格的幾個條件直接寫進程式，用位元記錄最近 32 個亂數符不符合，都符合才完整檢查 */
+function fastWGSL(P) {
+  const C = Array.from({length: P.nc}, (_, i) => { const c = P.cons.subarray(8 * i, 8 * i + 8); return {off: c[0], lo: c.subarray(2, 2 + c[1]), w: c.subarray(5, 5 + c[1]), p: (c[5] + c[6] + c[7]) / SPACE} });
+  const M = Math.max(...C.map(c => c.off)), pick = []; let p = 1; for (const c of C) if (M - c.off <= 28 && pick.length < 4 && p > 1e-5) { pick.push(c); p *= c.p }
+  const J = [0, 1, 2, 3], all = f => J.map(f).join("\n      "), each = (f, s = " ") => pick.map(f).join(s);
+  return `
+struct Job { seed: u32, lo: u32, hi: u32, nc: u32, lag: u32, blocks: u32, size: u32, count: u32 }
+struct Con { off: u32, k: u32, lo: array<u32, 3>, w: array<u32, 3> }
+@group(0) @binding(0) var<uniform> job: Job;
+@group(0) @binding(1) var<storage, read> con: array<Con>;
+@group(0) @binding(2) var<storage, read_write> count: atomic<u32>;
+@group(0) @binding(3) var<storage, read_write> found: array<vec2u, ${KEEP}>;
+var<private> st: array<vec4u, 156>;
+fn inside(i: u32, x: u32) -> bool {
+  return (x - con[i].lo[0] < con[i].w[0]) || (x - con[i].lo[1] < con[i].w[1]) || (x - con[i].lo[2] < con[i].w[2]);
+}
+fn rec(a: vec4u, b: vec4u, c: vec4u, d: vec4u) -> vec4u {
+  return a ^ (a << vec4u(8u)) ^ (vec4u(0u, a.xyz) >> vec4u(24u)) ^ ((b >> vec4u(11u)) & vec4u(0xdfffffefu, 0xddfecb7fu, 0xbffaffffu, 0xbffffff6u))
+       ^ (c >> vec4u(8u)) ^ (vec4u(c.yzw, 0u) << vec4u(24u)) ^ (d << vec4u(18u));
+}
+fn next(z: u32, i: u32) -> u32 { return 1812433253u * (z ^ (z >> 30u)) + i; }
+${each((c, i) => `fn ok${i}(x: vec4u) -> u32 { return dot(select(vec4u(0u), vec4u(8u, 4u, 2u, 1u), ${[...c.lo].map((lo, j) => `((x - vec4u(${lo}u)) < vec4u(${c.w[j]}u))`).join(" | ")}), vec4u(1u)); }`, "\n")}
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let blocks = ((job.hi + ${M}u) >> 2u) + 1u;
+  for (var n = id.x; n < job.count; n += job.size) {
+    let seed = job.seed + n;
+    var z = seed; var c = vec4u(0u); var d = vec4u(0u); var k = 0u; ${each((_, i) => `var h${i} = 0u;`)}
+    for (var i = 0u; i < 156u; i++) {
+      var v: vec4u; let j = i * 4u;
+      if (i > 0u) { z = next(z, j); }
+      v.x = z; z = next(z, j + 1u); v.y = z; z = next(z, j + 2u); v.z = z; z = next(z, j + 3u); v.w = z;
+      if (i == 0u && ((countOneBits(v.x & 1u) + countOneBits(v.w & 0x13c9e684u)) & 1u) == 0u) { v.x ^= 1u; }
+      st[i] = v; c = d; d = v;
+    }
+    for (var b = 0u; b < blocks; b += 4u) {
+      ${all(j => `let a${j} = st[k + ${j}u]; let m${j} = st[select(k + ${122 + j}u, k - ${34 - j}u, k >= ${34 - j}u)];`)}
+      ${all(j => `let r${j} = rec(a${j}, m${j}, ${["c", "d", "r0", "r1"][j]}, ${["d", "r0", "r1", "r2"][j]});`)}
+      ${all(j => `st[k + ${j}u] = r${j};`)}
+      c = r2; d = r3; var hit = 0u;
+      ${all(j => `${each((_, i) => `h${i} = (h${i} << 4u) | ok${i}(r${j});`)} hit = (hit << 4u) | (${each((c, i) => `(h${i} >> ${M - c.off}u)`, " & ")} & 15u);`)}
+      while (hit != 0u) {
+        let end = b * 4u + 15u - firstTrailingBit(hit); hit &= hit - 1u;
+        if (end < job.lo + ${M}u || end > job.hi + ${M}u) { continue; }
+        let o = end - ${M}u; var good = true;
+        for (var i = 0u; i < job.nc; i++) { let w = o + con[i].off; if (!inside(i, st[(w >> 2u) % 156u][w & 3u])) { good = false; break; } }
+        if (good) { let h = atomicAdd(&count, 1u); if (h < ${KEEP}u) { found[h] = vec2u(seed, o); } }
+      }
+      k = select(k + 4u, 0u, k == 152u);
+    }
+  }
+}`;
+}
+/* 同時開幾個執行緒最快，每種顯示卡不一樣，所以邊找邊試（試的時候也是在找，不會浪費）：往上加、往下減，再和原本的寫法（0）比，用最快的；之後每分鐘重試一次 */
+const SIZES = [256, 384, 512, 640, 768, 1024, 1280, 1536, 2048, 3072, 4096, 8192, 16384, 32768, 65536];
+function* tuner() {
+  for (let at = SIZES.indexOf(1536); ;) {
+    let top = yield SIZES[at], best = at;
+    for (const d of [1, -1]) for (let i = at + d; SIZES[i] && (d > 0 || best <= at); i += d) { const r = yield SIZES[i]; if (r > top) { top = r; best = i } else if (r < top * .9) break }
+    const use = (yield 0) > top ? 0 : SIZES[best], end = performance.now() + 60000; while (performance.now() < end) yield use;
+    at = best;
+  }
+}
 async function gpu(P) {
   const ad = await navigator.gpu?.requestAdapter({powerPreference: "high-performance"}); if (!ad) return null;
   const D = await ad.requestDevice(), U = GPUBufferUsage, mk = (size, usage) => D.createBuffer({size, usage});
-  const mod = D.createShaderModule({code: WGSL}), info = await mod.getCompilationInfo(), bad = info.messages.find(m => m.type === "error"); if (bad) throw new Error(bad.message);
-  const u = mk(32, U.UNIFORM | U.COPY_DST), cb = mk(P.cons.byteLength, U.STORAGE | U.COPY_DST), n = mk(4, U.STORAGE | U.COPY_DST | U.COPY_SRC), h = mk(8 * KEEP, U.STORAGE | U.COPY_SRC), rd = mk(4 + 8 * KEEP, U.MAP_READ | U.COPY_DST);
+    const u = mk(32, U.UNIFORM | U.COPY_DST), cb = mk(P.cons.byteLength, U.STORAGE | U.COPY_DST), n = mk(4, U.STORAGE | U.COPY_DST | U.COPY_SRC), h = mk(8 * KEEP, U.STORAGE | U.COPY_SRC), rd = mk(4 + 8 * KEEP, U.MAP_READ | U.COPY_DST);
   D.queue.writeBuffer(cb, 0, P.cons);
-  const pipe = await D.createComputePipelineAsync({layout: "auto", compute: {module: mod, entryPoint: "main"}});
-  const bind = D.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [u, cb, n, h].map((buffer, binding) => ({binding, resource: {buffer}}))});
-  const lag = (P.tot >> 2) + 2, api = {dead: false, close: () => D.destroy()}; D.lost.then(() => api.dead = true);
+  const make = async code => { const mod = D.createShaderModule({code}), info = await mod.getCompilationInfo(), bad = info.messages.find(m => m.type === "error"); if (bad) throw new Error(bad.message);
+    const pipe = await D.createComputePipelineAsync({layout: "auto", compute: {module: mod, entryPoint: "main"}});
+    return [pipe, D.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [u, cb, n, h].map((buffer, binding) => ({binding, resource: {buffer}}))})] };
+  const plain = await make(WGSL), fast = fastOK ? await make(fastWGSL(P)).catch(e => { console.warn(e); return null }) : null;
+  const lag = (P.tot >> 2) + 2, api = {dead: false, fast: !!fast, size: 0, close: () => D.destroy()}; D.lost.then(() => api.dead = true);
+  /* size：同時開幾個執行緒，0＝用原本的寫法 */
   api.run = async (seed, count, lo, hi) => {
-    D.queue.writeBuffer(u, 0, new Uint32Array([seed, lo, hi, P.nc, lag, ((hi + P.tot) >> 2) + lag + 1, 0, 0])); D.queue.writeBuffer(n, 0, new Uint32Array([0]));
-    const e = D.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(count / 64); p.end();
+    const size = fast ? Math.min(api.size, Math.ceil(count / 64) * 64) : 0, [pipe, bind] = size ? fast : plain;
+    D.queue.writeBuffer(u, 0, new Uint32Array([seed, lo, hi, P.nc, lag, ((hi + P.tot) >> 2) + lag + 1, size, count])); D.queue.writeBuffer(n, 0, new Uint32Array([0]));
+    const e = D.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups((size || count) / 64); p.end();
     e.copyBufferToBuffer(n, 0, rd, 0, 4); e.copyBufferToBuffer(h, 0, rd, 4, 8 * KEEP); D.queue.submit([e.finish()]);
     await rd.mapAsync(GPUMapMode.READ); const v = new Uint32Array(rd.getMappedRange().slice(0)); rd.unmap(); if (api.dead) throw new Error("顯示卡中斷");
     if (v[0] > KEEP) {      /* 記不下：丟掉的可能就是正確答案，所以切成兩半重算。先切種子，剩 64 個就切位置 */
@@ -170,10 +236,11 @@ async function gpu(P) {
 }
 /* 用一組已知答案測顯示卡，算不對就改用處理器，免得漏掉種子 */
 const DEMO_SEED = "0xC687D78E", DEMO = [[2, "【學者】減緩技藝進行率的下降幅度"], [0, "強化荊棘的魔法", "不包含自己，提升周圍我方人物的精力恢復速度", "集中力＋２"], [3, "出擊時，武器戰技改為「風暴足」 ※僅限能使用的武器類別"], [0, "對陷入凍傷的敵人，能強化攻擊"], [3, "出擊時，會持有「雷油脂」", "自然累積絕活量表＋３"]].map(([c, ...affixes]) => ({color: COLORS[c], affixes: [0, 1, 2].map(i => affixes[i] || "")}));
-let gpuOK = null;
+let gpuOK = null, fastOK = true;
 async function gpuCheck() {
   if (gpuOK !== null) return gpuOK;
-  try { const g = await gpu(await prep(0, relicText("小壺普通", DEMO))); if (!g) { gpuNote = navigator.gpu ? "瀏覽器找不到可用的顯示卡" : "這個瀏覽器不支援（WebGPU）"; return gpuOK = false } const h = await g.run(0xC687D780, 64, 0, 5000); g.close(); gpuOK = h.some(x => x[0] === 0xC687D78E && x[1] === 4861); gpuNote = gpuOK ? "可以用" : "算出來的答案不對，已停用" } catch (e) { console.warn(e); gpuOK = false; gpuNote = "無法使用：" + (e.message || e) }
+  try { const g = await gpu(await prep(0, relicText("小壺普通", DEMO))); if (!g) { gpuNote = navigator.gpu ? "瀏覽器找不到可用的顯示卡" : "這個瀏覽器不支援（WebGPU）"; return gpuOK = false } const right = async size => { g.size = size; return (await g.run(0xC687D700, 256, 0, 5000)).some(x => x[0] === 0xC687D78E && x[1] === 4861) };
+    gpuOK = await right(0); fastOK = gpuOK && g.fast && await right(64).catch(() => false); g.close(); gpuNote = gpuOK ? "可以用" : "算出來的答案不對，已停用" } catch (e) { console.warn(e); gpuOK = false; gpuNote = "無法使用：" + (e.message || e) }
   return gpuOK;
 }
 
@@ -243,7 +310,9 @@ async function scan(J, source, text, odd, few, stock) {
     if (g) {
       /* 有些電腦的顯示卡比處理器還慢：先量處理器一個核心的速度，跑幾秒後比一比 */
       const E = await main, t1 = performance.now(); E.X.scan(0, 8192, 0, 5000); E.take(); const cpu = 8192 / (performance.now() - t1) * 1000 * Math.max(1, (navigator.hardwareConcurrency || 4) * .7);
-      let n = 8192, w; while (w = take(n)) { const t = performance.now(), h = await g.run(w.a, w.n, w.lo, w.hi), d = performance.now() - t; await give(w, h); if (d < 150 && n < 2097152) n *= 2; else if (d > 500 && n > 4096) n /= 2;
+      const T = tuner(); if (g.fast) g.size = T.next().value;
+      let n = 8192, w; while (w = take(g.fast && !g.size ? Math.max(4096, n / 4) : n)) { const t = performance.now(), h = await g.run(w.a, w.n, w.lo, w.hi), d = performance.now() - t; await give(w, h); if (d < 150 && n < 2097152) n *= 2; else if (d > 500 && n > 4096) n /= 2;
+        if (g.fast && (d > 60 || n >= 2097152)) g.size = T.next(w.n / d).value;
         if (J.el > 3 && J.sp < cpu && !hit) { slowGPU = J.stop = J.swap = true; gpuNote = `可以用，但比處理器慢（每秒 ${num(J.sp / 1e4)} 萬個，處理器估計 ${num(cpu / 1e4)} 萬個），已自動改用處理器` } } g.close();
     } else {
       const N = Math.max(1, navigator.hardwareConcurrency || 4); how = `處理器 ${N} 核心`; const url = URL.createObjectURL(new Blob([WORKER], {type: "text/javascript"}));
