@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Nightcast，黑夜君臨遺物預測工具：本機網頁介面。平常只開在 127.0.0.1；開啟「連接手機」後，同一個 Wi-Fi 的手機
 可用含密鑰的網址連入。不連外網。"""
-import base64, json, os, platform, re, secrets, socket, subprocess, sys, threading, time, urllib.request, webbrowser
+import base64, json, os, platform, re, secrets, select, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -589,13 +589,44 @@ class Phone:
         return {"on": True, "urls": [f"http://{h}:8766/{cls.server.key}/" for h in hosts]}
 
 
+class Pager:
+    """跑輪小視窗（pager.py）：只帶入輪數，要在視窗裡按「開始」才會動。"""
+    proc, lock = None, threading.Lock()
+
+    @classmethod
+    def open(cls, n):
+        if not MAC:
+            raise ValueError("跑輪小視窗只有 Mac 能用")
+        if not 1 <= n <= 99999:
+            raise ValueError("輪數不合理")
+        with cls.lock:
+            if not cls.proc or cls.proc.poll() is not None:
+                cls.proc = subprocess.Popen([sys.executable, str(ROOT / "pager.py"), "--app"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                            stderr=subprocess.PIPE, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, start_new_session=True)
+            p = cls.proc
+            try:
+                p.stdin.write("%d\n" % n)
+                p.stdin.flush()
+            except OSError:
+                pass                                         # 剛關掉或開不起來，下面會讀到結束
+            if not select.select([p.stdout], [], [], 20)[0]:
+                raise ValueError("跑輪小視窗沒有回應，請關掉它再試一次")
+            answer = p.stdout.readline().strip()
+            if answer == "busy":
+                raise ValueError("跑輪小視窗正在跑，等它停下來再帶入")
+            if answer != "ok":
+                why = p.stderr.read().strip().splitlines()
+                raise ValueError("跑輪小視窗開不起來：" + (why[-1] if why else "請再按一次"))
+        return {}
+
+
 # ---------------------------------------------------------------- HTTP
 def api(path, q):
     pick_user(q.get("user"))
     draft = DRAFTS.setdefault(CTX.user, {"id": 0, "source": None, "relics": []})
     if path == "init":
         return {"names": NAMES, "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "alias": ocr.ALIAS, "deep": KNOWN["深夜"], "strong": DEEP["強"], "curses": DEEP["負"], "rules": RULES, "wish": load_wish(), "history": history(),
-                "users": users(), "flip": flip_cost(), "jar": jar_cost(), "ocr": MAC, "draft": draft, "session": read_json(SESSION, None),
+                "users": users(), "flip": flip_cost(), "jar": jar_cost(), "ocr": MAC, "pager": MAC, "draft": draft, "session": read_json(SESSION, None),
                 "start": last_start()}
     if path == "state":
         return {**SCAN.state, "user": SCAN.user, "draft": draft["id"], "scanned": SCAN.draft}
@@ -630,6 +661,8 @@ def api(path, q):
         if not data.startswith(b"\xff\xd8"):
             raise ValueError("只接受 JPEG 照片")
         return read_photo(data, q["source"])
+    if path == "pager":
+        return Pager.open(int(q["n"]))
     if path == "user/add":
         return add_user(q["name"])
     if path == "shop/save":

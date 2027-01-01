@@ -364,7 +364,11 @@ function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:
   if(s.type==="jar")return s.again?[h("離開小壺再打開，共 ",b(s.n+" 次")),p("只打開商品列表，不要買東西。最後一次停在商品列表。")]:[h("離開看板，打開小壺 ",b(s.n+" 次")),p(s.n>1?"每次打開商品列表就離開，不要買東西。最後一次停在商品列表。":"停在商品列表。")];
   const shop=SRC.find(x=>x[0]===s.source),what=shop[1].split("・")[1];
   return [h(s.final&&s.n<2?"買 ":"一次買 ",b(s.n+" 顆"),marks(s.source),el("span",{style:"display:inline-block",textContent:"「"+what.replace("（至 1.02）","")+"」"})),el("p",{},`${shop[0].startsWith("小壺")?"在小壺第 1 頁":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。`,isOld(s.source)?el("span",{className:"oldnote",textContent:"選名稱旁有「至 1.02」小字的。"}):"選名稱旁沒有小字的。"),...(s.final&&s.n>1?[el("p",{},"最後一顆（第 ",b(s.n)," 顆）就是目標，要一次買齊，不能分開買。")]:[])]}
-function drawRun(){const box=$("#run"),r=SES.route;
+/*mac{*/const pagerRow=s=>D.pager&&(s.type==="loop"||s.type==="spin")&&el("div",{className:"row",style:"margin-top:10px"},el("button",{textContent:`用小視窗自動跑 ${num(s.n)} 輪`,onclick:act(async()=>{
+  let ok;try{ok=localStorage.pager}catch{}
+  if(!ok){if(!await ask("這會在電腦上打開小視窗，透過 chiaki-ng（非官方的 PS5 遙控遊玩程式）自動按 R1。\n\nPSN 服務條款禁止未授權的軟體和自動操作的腳本，有帳號被停權的風險，請自己決定要不要用。用法請看 README。"))return;try{localStorage.pager="1"}catch{}}
+  await api("pager",{n:s.n});say(`已經把 ${num(s.n)} 輪帶入電腦上的小視窗，在那裡按「開始」。`,true)})}),el("span",{className:"mut small",textContent:"要先用 chiaki-ng 連上 PS5"}));
+/*}mac*/function drawRun(){const box=$("#run"),r=SES.route;
   if(!r){box.replaceChildren(el("div",{className:"card"},el("p",{className:"mut",textContent:"還沒有路線。到「選遺物」勾選想拿的，再按「排路線」。"}),el("button",{className:"go",textContent:"去選遺物",onclick:()=>show("pick")})));return}
   const at=SES.at||0,s=r.steps[at],list=el("div",{className:"card list",style:"padding:10px"});let g=-1;
   r.steps.forEach((x,i)=>{if(x.goal!==g){g=x.goal;list.append(el("div",{className:"g",textContent:r.goals.length>1?`第 ${g+1} 顆：${goalName(r.goals[g].text)}`:`目標：${goalName(r.goals[g].text)}`}))}
@@ -374,7 +378,7 @@ function drawRun(){const box=$("#run"),r=SES.route;
   else{const buy=s.type==="buy";card.append(...[el("div",{className:"mut",textContent:`第 ${at+1} 步，共 ${r.steps.length} 步`}),s.final&&el("div",{className:"hot"},el("b",{textContent:s.n>1?`★ 這次的第 ${s.n} 顆就是目標遺物！`:"★ 下一抽就是目標遺物！"}),s.n>1?"要一次買齊，不能分開買。":"只買 1 顆。買之前先核對商店和原石種類。"),...stepCard(s),
       buy&&el("div",{className:"exp"},el("b",{textContent:s.final&&s.n<2?"應該抽到目標：":s.n>1?`應該依序抽到${s.n>s.expect.length?`（只列前 ${s.expect.length} 顆）`:""}：`:"應該抽到："}),...s.expect.map((x,i)=>el("div",{className:"row"},s.expect.length>1?el("span",{className:"mut",textContent:i+1}):null,...relicText(x))),...(s.final&&s.n>s.expect.length?[el("b",{textContent:`第 ${s.n} 顆＝目標：`}),el("div",{className:"row"},el("span",{className:"mut",textContent:s.n}),...relicText(s.goal_text))]:[])),
       el("div",{className:"row"},el("button",{className:"go big",id:"next",textContent:buy?s.final?"拿到了，關掉結果":"一樣，關掉結果":"做完了，下一步",onclick:()=>go(at+1)}),buy?el("button",{className:"big",textContent:"不一樣",onclick:()=>{FIX=!FIX;drawRun()}}):null,at?el("button",{textContent:"上一步",onclick:()=>go(at-1)}):null),
-      at===0&&el("p",{className:"mut small",textContent:`全程${[r.loops&&`收藏家 ${num(r.loops)} 輪、`,r.spins&&`小壺 ${num(r.spins)} 輪、`].filter(Boolean).join("")||" "}${num(r.murk)} 暗痕${r.sigil?`、${r.sigil} 王證`:"，不用王證"}。途中不要出擊、休眠、關遊戲，也不要多買或多翻。`}),
+      /*mac{*/pagerRow(s),/*}mac*/at===0&&el("p",{className:"mut small",textContent:`全程${[r.loops&&`收藏家 ${num(r.loops)} 輪、`,r.spins&&`小壺 ${num(r.spins)} 輪、`].filter(Boolean).join("")||" "}${num(r.murk)} 暗痕${r.sigil?`、${r.sigil} 王證`:"，不用王證"}。途中不要出擊、休眠、關遊戲，也不要多買或多翻。`}),
       buy&&FIX&&fixBox(s)].filter(Boolean))}
   box.replaceChildren(el("div",{className:"route"},list,card))}
 const go=act(async i=>{const r=SES.route,s=r.steps[i-1],fin=i>=r.steps.length;FIX=false;const pos=i?s.final?s.next:s.after:r.from,jar=i?s.final?s.in_jar:s.type==="jar"||s.type==="spin"||s.type==="buy"&&s.source.startsWith("小壺"):r.in_jar??SES.in_jar;
