@@ -3,7 +3,7 @@
    1 個亂數抽大小（收藏家一定是大，但一樣用掉 1 個）、1 個抽強弱組合、1 個抽顏色與外形，
    每條正面詞條各 1 個（同群組排除），正面全部抽完後每條強詞條各 1 個負面效果（不重複）。
    用法：
-     deep dump 種子 jar|board 位置 個數            從這個位置連續買
+     deep dump 種子 jar|board|jar-old|board-old 位置 個數    從這個位置連續買（old＝舊池，有「至 1.02」小字）
      deep used 種子 位置 個數
      deep find 種子 起始位置 個數 目標.txt
    目標每行：深夜 | 顏色 | 詞條 | 詞條 | 詞條 | 不要: 負面, 負面     （詞條 1～3 條，一格可以寫「A 或 B」；「不要」可省略） */
@@ -13,22 +13,28 @@
 #include "deep_data.h"
 typedef struct { int size, color, shape, n, ns, e[3], strong[3], c[3], used; } Deep;
 static const char *SHAPE[3] = {"水晶", "巢狀", "樹枝"}, *SIZE[4] = {"", "小", "中", "大"};
-static Tab DT[3];                 /* 強、弱、負；用查表加速，結果和逐項累加相同 */
+enum { BOARD_BIT = 1, OLD_BIT = 2 };                  /* 在哪裡買：收藏家、舊池 */
+static const char *SHOP[4] = {"jar", "board", "jar-old", "board-old"};
+static Tab DT[4];                 /* 強、弱、負、舊池的弱；用查表加速，結果和逐項累加相同 */
 static void deep_init(void) {
-  static E buf[3][400]; const DE *t[3] = {DS, DW, DC};
+  static E buf[4][400]; int m = 0; const DE *t[3] = {DS, DW, DC};
   for (int k = 0; k < 3; k++) { int n = 0; for (; t[k][n].w; n++) buf[k][n].w = t[k][n].w, buf[k][n].compat = 1000000 + t[k][n].g, buf[k][n].name = n; build(&DT[k], buf[k], n); }
+  for (int i = 0; DW[i].w; i++) if (DWO[i]) { buf[3][m] = buf[1][i]; buf[3][m++].w = DWO[i]; }      /* name 仍是 DW 的編號 */
+  build(&DT[3], buf[3], m);
 }
 static int cut(uint32_t u, const int *w) { int tot = 0, i; for (i = 0; w[i]; i++) tot += w[i]; int x = (uint64_t)u * tot >> 32; for (i = 0; x >= w[i]; i++) x -= w[i]; return i; }
-static void deep_roll(const uint32_t *a, int board, Deep *d) {
+static void deep_roll(const uint32_t *a, int shop, Deep *d) {
   static const int WS[] = {100,500,400,0}, W1[] = {100,100,0}, W2[] = {300,500,200,0}, W3[] = {400,300,200,100,0};
-  int q = 0; d->size = board ? 3 : cut(a[q], WS) + 1; q++;
+  int q = 0; d->size = shop & BOARD_BIT ? 3 : cut(a[q], WS) + 1; q++;
   d->ns = cut(a[q++], d->size == 1 ? W1 : d->size == 2 ? W2 : W3); d->n = d->size;
   int k = (uint64_t)a[q++] * 12 >> 32; d->color = k / 3; d->shape = k % 3;
   int ban[3];
-  for (int i = 0; i < d->n; i++) { d->strong[i] = i < d->ns; const Tab *t = &DT[!d->strong[i]]; d->e[i] = draw(t, a[q++], ban, i); ban[i] = t->gid[d->e[i]]; }
+  for (int i = 0; i < d->n; i++) { d->strong[i] = i < d->ns; const Tab *t = &DT[d->strong[i] ? 0 : shop & OLD_BIT ? 3 : 1]; int x = draw(t, a[q++], ban, i); ban[i] = t->gid[x]; d->e[i] = t->t[x].name; }
   for (int i = 0; i < d->ns; i++) { d->c[i] = draw(&DT[2], a[q++], ban, i); ban[i] = DT[2].gid[d->c[i]]; }
   d->used = q;
 }
+/* 同一個位置，新舊池抽到完全一樣的遺物（大小、強弱、顏色和負面效果本來就相同） */
+static inline int deep_same(const Deep *x, const Deep *y) { for (int i = 0; i < x->n; i++) if (x->e[i] != y->e[i]) return 0; return 1; }
 /* 表裡有同名的兩筆（湧綠結晶露滴），所以比名稱不比編號 */
 static inline int same_entry(const DE *t, int i, int j) { return i == j || !strcmp(t[i].name, t[j].name); }
 static const char *dname(const Deep *d, int i) { return (d->strong[i] ? DS : DW)[d->e[i]].name; }
@@ -47,8 +53,10 @@ static int match(const char *name, const char *s, int ex) { return ex ? !strcmp(
 int main(int argc, char **argv) {
   deep_init();
   if (argc == 6 && !strcmp(argv[1], "dump")) {
-    uint32_t p = strtoul(argv[4], 0, 0), n = strtoul(argv[5], 0, 0), *a = stream(strtoul(argv[2], 0, 0), p + n * 9 + 16);
-    for (uint32_t i = 0; i < n; i++) { Deep d; deep_roll(a + p, !strcmp(argv[3], "board"), &d); show("R", p, &d); p += d.used; }
+    uint32_t p = strtoul(argv[4], 0, 0), n = strtoul(argv[5], 0, 0), *a = stream(strtoul(argv[2], 0, 0), p + n * 9 + 16); int shop = -1;
+    for (int k = 0; k < 4; k++) if (!strcmp(argv[3], SHOP[k])) shop = k;
+    if (shop < 0) { puts("用法見檔案開頭"); return 1; }
+    for (uint32_t i = 0; i < n; i++) { Deep d; deep_roll(a + p, shop, &d); show("R", p, &d); p += d.used; }
     return 0;
   }
   if (argc == 5 && !strcmp(argv[1], "used")) {    /* 每個位置在小壺買一顆會用掉幾個亂數 */
@@ -86,17 +94,20 @@ int main(int argc, char **argv) {
     for (int b = 0; b < t[k].nb; b++) for (int i = 0; DC[i].w; i++) no[k][i] |= match(DC[i].name, t[k].bad[b], t[k].bx[b]);
   }
   uint32_t *a = stream(strtoul(argv[2], 0, 0), from + len + 16);
-  for (uint32_t o = from; o < from + len; o++) for (int board = 0; board < 2; board++) {
-    if (board && cut(a[o], (const int[]){100, 500, 400, 0}) == 2) continue;
-    Deep d; deep_roll(a + o, board, &d);  /* 小壺也出同一顆，就只列小壺 */
+  int any = 0; for (int k = 0; k < nt; k++) any |= t[k].mask;
+  for (uint32_t o = from; o < from + len; o++) { if (!(any >> (a[o + 2] >> 30) & 1)) continue; Deep was[2]; for (int shop = 0; shop < 4; shop++) {
+    int board = shop & BOARD_BIT; if (board && cut(a[o], (const int[]){100, 500, 400, 0}) == 2) continue;      /* 小壺也出同一顆，就只列小壺 */
+    if (shop & OLD_BIT && was[board].ns == was[board].n) continue;                                             /* 沒有弱詞條，新舊池一定相同 */
+    Deep d; deep_roll(a + o, shop, &d);
+    if (!(shop & OLD_BIT)) was[board] = d; else if (deep_same(&d, &was[board])) continue;                      /* 新池也出同一顆，就只列新池 */
     for (int k = 0; k < nt; k++) {
       if (!(t[k].mask >> d.color & 1)) continue; int hit = 1, bad = 0, m[3] = {0};
       for (int w = 0; w < t[k].n && hit; w++) { for (int i = 0; i < d.n; i++) m[w] |= ok[k][w][d.strong[i]][d.e[i]] << i; hit = m[w] != 0; }
       for (int i = 0; i < d.ns; i++) bad |= no[k][d.c[i]];
       if (!hit || bad || !assign(m, t[k].n, 0)) continue;
-      char tag[64]; snprintf(tag, 64, "HIT|%d|%s", k + 1, board ? "收藏家" : d.size == 3 ? "皆可" : "小壺"); show(tag, o, &d);
+      char tag[64]; snprintf(tag, 64, "HIT|%d|%s%s", k + 1, board ? "收藏家" : d.size == 3 ? "皆可" : "小壺", shop & OLD_BIT ? "舊" : ""); show(tag, o, &d);
     }
-  }
+  } }
   return 0;
 }
 #endif

@@ -349,7 +349,7 @@ SCAN = Scan()
 
 
 # ---------------------------------------------------------------- 找目標、排路線、找回位置
-PRICE = {"新": (0, 5), "舊": (0, 5), "小壺普通": (600, 0), "小壺": (1800, 0), "收藏家": (0, 10)}      # (暗痕, 王證)
+PRICE = {"新": (0, 5), "舊": (0, 5), "小壺普通": (600, 0), "小壺": (1800, 0), "收藏家": (0, 10), "小壺普通舊": (600, 0), "小壺舊": (1800, 0), "收藏家舊": (0, 10)}      # (暗痕, 王證)
 
 
 def split_affix(text):
@@ -370,7 +370,7 @@ def find_all(seed, pos, far):
 
     def put(goal, kind, p, color, affixes, size):
         code = "%d%s" % (p, "" if kind == "新" else kind)
-        r = rows.setdefault(code, {"code": code, "kind": kind, "deep": kind in ("小壺", "收藏家"), "pos": p, "color": color, "size": size,
+        r = rows.setdefault(code, {"code": code, "kind": kind, "deep": kind.rstrip("舊") in ("小壺", "收藏家"), "pos": p, "color": color, "size": size,
                                    "loops": round((p - pos) / (murk.LOOP * flip_cost())), "affixes": affixes,
                                    "murk": PRICE[kind][0], "sigil": PRICE[kind][1], "goals": []})
         if goal not in r["goals"]:
@@ -398,11 +398,11 @@ def find_all(seed, pos, far):
                 continue
             goal = mine[int(r[1]) - 1]
             if kind == "普通":
-                shop = {"壺": "小壺普通"}.get(r[2], r[2])
+                shop = r[2].replace("壺", "小壺普通")
                 put(goal, shop, int(r[3]), r[4], [{"name": x} for x in r[5:]], " 小中大"[len(r) - 5])
             else:
-                put(goal, "收藏家" if r[2] == "收藏家" else "小壺", int(r[3]), r[5], [split_affix(x) for x in r[7].split("／")], r[4])
-    out = [r for r in rows.values() if not (r["kind"] == "新" and rows.get("%d小壺普通" % r["pos"], {}).get("size") == "大")]   # 小壺也出同一顆，就只列小壺
+                put(goal, r[2].replace("皆可", "小壺"), int(r[3]), r[5], [split_affix(x) for x in r[7].split("／")], r[4])
+    out = [r for r in rows.values() if not (r["kind"] in ("新", "舊") and rows.get("%d小壺普通%s" % (r["pos"], r["kind"].strip("新")), {}).get("size") == "大")]   # 小壺也出同一顆，就只列小壺
     out.sort(key=lambda r: r["pos"])
     goals = [{"count": 0, "near": None} for _ in wish["goals"]]
     keep = []
@@ -443,22 +443,23 @@ def locate(source, seed, start, stop, relics, bought, expect):
     text, d, flip, jar = relic_text(source, relics), work_dir("找位置"), flip_cost(), jar_cost()
     f = d / "relics.txt"
     start, stop = max(0, start), max(stop, start + 20000)
-    if source == "小壺普通":
+    old, where = source.endswith("舊"), ("jar" if source.startswith("小壺") else "board") + ("-old" if source.endswith("舊") else "")
+    if source.startswith("小壺普通"):
         f.write_text("池: 小壺\n" + text, "utf-8")
-        _, out = cli.run([cli_call(cli.build, "jar"), "locate", seed, start, stop, f])
+        _, out = cli.run([cli_call(cli.build, "jar"), "locate-old" if old else "locate", seed, start, stop, f])
         found = [int(l.split()[2]) for l in out.splitlines() if l.startswith("AT")]
     elif "深夜" in source:
         f.write_text("\n".join(l.replace(" | ", " | - | ", 1) for l in text.splitlines()) + "\n", "utf-8")
         _, out = cli.run([cli_call(cli.build, "scan_deep"), f, "locate", seed, start, stop])
-        found = [int(l.split()[2]) for l in out.splitlines() if l.startswith("AT") and (l.split()[1] == "jar") == source.startswith("小壺")]
+        found = [int(l.split()[2]) for l in out.splitlines() if l.startswith("AT") and l.split()[1] == where]
     else:
         f.write_text("池: 新\n" + text, "utf-8")
         _, out = cli.run([cli_call(cli.build, "solve"), f, "--locate", seed, start, stop - start], cwd=d)
-        found = [int(l.split("|")[2]) for l in out.splitlines() if l.startswith("AT") and (l.split("|")[1] == "1") == (source == "收藏家舊")]
+        found = [int(l.split("|")[2]) for l in out.splitlines() if l.startswith("AT") and (l.split("|")[1] == "1") == old]
     n, out = max(bought, len(relics)), []
     for p in found:
-        used = sum(u for _, u in cli.jar_at(seed, p, n)) if source == "小壺普通" else sum(
-            u for _, u in cli.deep_at(seed, "jar" if source.startswith("小壺") else "board", p, n)) if "深夜" in source else 4 * n
+        used = sum(u for _, u in cli.jar_at(seed, p, n, old)) if source.startswith("小壺普通") else sum(
+            u for _, u in cli.deep_at(seed, where, p, n)) if "深夜" in source else 4 * n
         in_jar = source.startswith("小壺")
         r = {"pos": p, "next": p + used + (jar if in_jar else flip), "in_jar": in_jar}
         if expect is not None:
@@ -520,7 +521,7 @@ def parse_photo(lines, source):
     seen = "深夜" if any("暗" in l[0] and "景" in l[0] or "暗淡" in l[0] or "暗澹" in l[0] for l in lines) else "普通"
     if kind == "深夜":
         r = ocr.parse_deep(lines, MATCHERS["深夜"], CURSES)
-    elif source == "小壺普通":
+    elif source.startswith("小壺普通"):
         r = ocr.parse_deep(lines, MATCHERS["普通"], NO_CURSE)
     else:
         r = ocr.parse(lines, MATCHERS["普通"])

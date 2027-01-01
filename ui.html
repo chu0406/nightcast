@@ -4,6 +4,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Nightcast"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="data:,">
 <style>
+.finding{opacity:.4;pointer-events:none}.looking{text-align:center;padding:26px 0}.looking progress{width:min(220px,70%)}
 :root{--bg:#f3f3ef;--card:#fff;--soft:#f7f7f4;--fg:#1d1f25;--mut:#666a74;--line:#dcdbd4;--acc:#3b5bdb;--on:#fff;--warn:#b54708;--bad:#d92d20;--ok:#177245;--old:#b54708;
  --r:#d9363e;--b:#2f7fd1;--y:#c98a00;--g:#2b9a5b}
 @media (prefers-color-scheme:dark){:root{--bg:#131419;--card:#1d1f26;--soft:#252831;--fg:#e9e9ec;--mut:#9ca0ab;--line:#353844;--acc:#7b93ff;--on:#10121a;--warn:#f3a45c;--bad:#ff7b72;--ok:#5fd39a;--old:#f3a45c;
@@ -27,7 +28,7 @@ header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px 
 #msg{margin:14px 0 0;padding:10px 14px;border-radius:8px;border:1px solid var(--bad);color:var(--bad);background:var(--card)}#msg.info{border-color:var(--ok);color:var(--ok)}
 main{padding:20px 0 90px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
 h2{font-size:17px;margin:0 0 10px}h2 .mut{font-weight:400;font-size:14px}
-.src{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.src{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .src label{border:1px solid var(--line);border-radius:10px;padding:11px 14px;cursor:pointer;display:block}.src label:has(:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .src.one label:not(:has(:checked)){display:none}.src input{position:absolute;opacity:0}.src strong{display:block}
 .photo{display:inline-block;background:var(--acc);color:var(--on);border-radius:9px;padding:11px 20px;font-size:17px;font-weight:600;cursor:pointer}.photo input{display:none}
@@ -123,7 +124,8 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 </main></div>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
-const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
+const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"],
+ ["小壺普通舊","小壺・情景原石（至 1.02）","600 暗痕一顆，商品名旁有小字","5 顆"],["小壺深夜舊","小壺・暗淡情景原石（至 1.02）","1,800 暗痕一顆，商品名旁有小字","4 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜舊","收藏家・大型暗淡情景原石（至 1.02）","10 王證一顆，商品名旁有小字","3 顆"]];
 let D={rules:{},fold:{},alias:[],names:[],deep:[],strong:[],curses:[]},WISH={bad:[],goals:[]},SES={},HITS=null,PICK=new Set(),FILTER={kind:"",free:false,goal:null},OPEN=-1,DRAFT=0,SCANNED=false,LASTFOUND=null,busy=false,FIX=false;
 let ME=(()=>{try{return localStorage.user||"我"}catch{return "我"}})();
 const setUser=u=>{try{localStorage.user=u}catch{}location.reload()};
@@ -196,7 +198,7 @@ let draftTimer;function saveDraft(now){SCANNED=false;clearTimeout(draftTimer);co
 /* 只有舊池上色並寫「至 1.02」，新池完全不提，才不會兩邊都看到 1.02 而看錯 */
 const isOld=s=>s.endsWith("舊"),pool=s=>isOld(s)?el("span",{className:"old",textContent:"舊池・至 1.02"}):"新池",marks=s=>el("span",{className:"kind"},kindOf(s),isOld(s)?" ":"・",pool(s));
 function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),5);srcSmall(true);note();saveDraft()}}),el("strong",{},name.replace("（至 1.02）","")+" ",marks(k)),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
-const NEED=()=>source()==="小壺普通"?4:3;
+const NEED=()=>source().startsWith("小壺普通")?4:3;
 const srcSmall=on=>{$("#src").classList.toggle("one",on);$("#srcopen").hidden=!on};$("#srcopen").onclick=()=>srcSmall(false);
 function note(){const s=D.start,x=s&&(source().startsWith("小壺")?s-D.flip+D.jar:s);
   $("#srcnote").textContent=$("#odd").checked?"會從比較大的範圍找，比較久。平常重開遊戲後直接去買，最快。":x?`重開遊戲後直接去買，起點幾乎固定。你上次換算下來是 ${num(x)}，會先從這附近找，沒有再擴大。`:"第一次使用還不知道你的起點，會找比較大的範圍。找到一次之後就會變快。"}
@@ -206,7 +208,7 @@ $("#photos").onchange=act(async e=>{const files=[...e.target.files];e.target.val
   await inLine(()=>{if(SCANNED)R.fill([]);SCANNED=false;return readPhotos(files,source,async r=>{R.fill([...R.read(),r],5);await saveDraft(true)},$("#pstat"))});
   const all=R.read(),n=all.reduce((s,r)=>s+r.doubt.filter(Boolean).length,0);$("#pstat").textContent=`共 ${all.length} 顆，再拍會接在後面。${n?`黃框 ${n} 個沒把握，請核對`:"再看一眼順序就好"}`});
 $("#scan").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`至少要 ${NEED()} 顆，而且要一次買完`);
-  if(source()==="小壺普通"&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!await ask("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
+  if(source().startsWith("小壺普通")&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!await ask("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
   if(doubts&&!await ask(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
   await saveDraft(true);await api("scan/start",{source:source(),relics,odd:$("#odd").checked,stock:$("#stock").value});await tick()});
 $("#stop").onclick=act(async()=>{await api("scan/stop");await tick()});
@@ -321,10 +323,11 @@ function goalRow(g,i){const open=OPEN===i,d=el("div",{className:"goal"+(FILTER.g
   d.append(e);return d}
 for(const [id,kind] of [["#addn","普通"],["#addd","深夜"]])$(id).onclick=()=>{WISH.goals.unshift({kind,slots:[[],[],[]],colors:[],bad:[]});OPEN=0;FILTER.goal=null;drawWish()};
 let findNo=0;
-async function find(){const me=++findNo;if(!SES.seed)return drawHits();if(!wanted().length){HITS=null;PICK.clear();$("#total").textContent="";return drawHits()}
-  $("#total").textContent="查詢中…";try{const live=wanted(),keys=live.map(goalKey),r=await api("find",{seed:SES.seed,pos:SES.pos,far:+$("#far").value});if(me!==findNo)return;r.keys=keys;r.live=live;HITS=r;
+async function find(){const me=++findNo;$("#hits").classList.remove("finding");if(!SES.seed)return drawHits();if(!wanted().length){HITS=null;PICK.clear();$("#total").textContent="";return drawHits()}
+  $("#total").textContent="搜尋中…";HITS?$("#hits").classList.add("finding"):$("#hits").replaceChildren(el("div",{className:"looking mut"},el("div",{textContent:"正在找符合的遺物，請稍等…"}),el("progress",{ariaLabel:"搜尋中"})));
+  try{const live=wanted(),keys=live.map(goalKey),r=await api("find",{seed:SES.seed,pos:SES.pos,far:+$("#far").value});if(me!==findNo)return;r.keys=keys;r.live=live;HITS=r;
     for(const c of [...PICK])if(!r.rows.some(x=>x.code===c))PICK.delete(c);const y=scrollY;if(!document.activeElement?.closest?.(".goal .edit"))drawWish();drawHits();scrollTo(0,y)}
-  catch(e){if(me===findNo){$("#total").textContent="";say(e.message)}}}
+  catch(e){if(me===findNo){$("#total").textContent="";if(!HITS)drawHits();say(e.message)}}finally{if(me===findNo)$("#hits").classList.remove("finding")}}
 $("#far").onchange=()=>find();
 function drawHits(){const box=$("#hits"),f=$("#filters");drawPick();f.replaceChildren();
   if(!SES.seed){$("#total").textContent="";box.replaceChildren(el("p",{className:"mut",textContent:"先找到種子，這裡就會列出普通和深夜的目標。想要的清單可以先準備好。"}));return}
@@ -344,7 +347,8 @@ function hitRow(r){const want=new Set(r.goals.flatMap(g=>HITS.live[g]?.slots.fla
     el("div",{},el("div",{textContent:r.sigil?r.sigil+" 王證":num(r.murk)+" 暗痕"}),el("span",{className:"mut small"},r.sigil?"收藏家 ":"小壺 ",pool(r.kind||""))));return d}
 function drawPick(){$("#pickbar").hidden=$("#pick").hidden||!PICK.size;$("#picked").textContent=`已選 ${PICK.size} 顆`;$("#plan").textContent=PICK.size>1?"排路線（由近到遠一次拿）":"排路線"}
 $("#unpick").onclick=()=>{PICK.clear();drawHits()};
-$("#plan").onclick=act(async()=>{if(SES.route&&SES.at>0&&SES.at<SES.route.steps.length&&!await ask("目前的路線還沒跑完，要換成新的嗎？"))return;await plan([...PICK])});
+$("#plan").onclick=act(async()=>{if(SES.route&&SES.at>0&&SES.at<SES.route.steps.length&&!await ask("目前的路線還沒跑完，要換成新的嗎？"))return;
+  const b=$("#plan");b.disabled=true;b.textContent="排路線中…";try{await plan([...PICK])}finally{b.disabled=false;drawPick()}});
 /* 找回位置的候選：差整數頁的優先，其中「剛好少整數輪」最像按鍵精靈漏按 */
 const likely=f=>{const p=f.filter(x=>x.pages!=null&&Math.abs(x.pages)<=400),miss=x=>+!(x.pages>=0&&x.pages%4===0);return p.length?p.sort((a,b)=>miss(a)-miss(b)||Math.abs(a.pages)-Math.abs(b.pages)).slice(0,3):f.slice(0,4)};
 async function plan(codes){const r=await api("route",{seed:SES.seed,pos:SES.pos,in_jar:!!SES.in_jar,codes});r.in_jar=!!SES.in_jar;await setSes({...SES,route:r,at:0},true);PICK.clear();FIX=false;drawHits();show("run")}

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* 用小壺的暗淡（深夜）情景原石找種子，不需要王證。
+   只找新池的種子；舊池用 scan.c。
    用法：scan_deep 遺物.txt 種子起 種子迄 位置起 位置迄
-         scan_deep 遺物.txt locate 種子 位置起 位置迄      （找回位置：輸出 AT 位置 抽完後位置）
+         scan_deep 遺物.txt locate 種子 位置起 位置迄      （找回位置：輸出 AT jar|board|jar-old|board-old 位置 抽完後位置）
    遺物每行照抽出順序：顏色 | 外形 | 詞條 | 詞條 | 詞條 | 負: 負面, 負面     （外形可寫 -，「負」可省略）
    輸出：FOUND 種子 第一顆位置 抽完後位置，或 NONE */
 #define DEEP_LIB
@@ -90,7 +91,7 @@ int main(int c, char **v) {
     if (w->nc && w->nc != w->ns) { puts("負面效果數量和強詞條數量不同，請核對"); return 1; }
     NW++; }
   if (!strcmp(v[2], "locate")) { uint32_t lo = strtoul(v[4], 0, 0), hi = strtoul(v[5], 0, 0); if (!NW) { puts("沒有遺物"); return 1; }
-    uint32_t *a = stream(strtoul(v[3], 0, 0), hi + 9 * NW + 16); int n = 0; for (uint32_t o = lo; o <= hi && n < 20; o++) for (int bd = 0; bd < 2; bd++) { BOARD = bd; int len = all(a + o); if (len) { printf("AT %s %u %u\n", bd ? "board" : "jar", o, o + len); n++; } }   /* 兩邊都可能出同一顆，都要列 */
+    uint32_t *a = stream(strtoul(v[3], 0, 0), hi + 9 * NW + 16); int n[4] = {0}; for (uint32_t o = lo; o <= hi; o++) for (int k = 0; k < 4; k++) { if (n[k] == 20) continue; BOARD = k; int len = all(a + o); if (len) { printf("AT %s %u %u\n", SHOP[k], o, o + len); n[k]++; } }   /* 每種都可能出同一顆，都要列 */
     return 0; }
   if (NW < 3) { puts("至少要 3 顆"); return 1; }
   static const int WS[] = {0,100,600,1000}, W1[] = {0,100,200}, W2[] = {0,300,800,1000}, W3[] = {0,400,700,900,1000}; const Want *w = &W[0];

@@ -27,9 +27,9 @@ X(scan) void scan_(uint32_t from, uint32_t n, uint32_t lo, uint32_t hi) {
 /* 顯示卡只檢查篩選條件，候選在這裡用完整規則核對。符合就回傳用掉幾個亂數，並印出每顆的外形 */
 X(verify) int verify_(uint32_t seed, uint32_t pos) {
   uint32_t *a = stream(seed, pos + TOT + 16); int n = all(a + pos);
-  if (n && (K == JN || K == JD || K == BD)) for (int i = 0, p = pos; i < NW; i++) {
-    if (K == JN) { Jar r; jar_roll(a + p, &r); printf("%s ", SHAPE[r.shape]); p += 1 + r.n; }
-    else { Deep d; deep_roll(a + p, K == BD, &d); printf("%s ", SHAPE[d.shape]); p += d.used; }
+  if (n && (k_jar() || k_deep())) for (int i = 0, p = pos; i < NW; i++) {
+    if (!k_deep()) { Jar r; jar_roll(a + p, k_old(), &r); printf("%s ", SHAPE[r.shape]); p += 1 + r.n; }
+    else { Deep d; deep_roll(a + p, k_shop(), &d); printf("%s ", SHAPE[d.shape]); p += d.used; }
   }
   free(a); return n;
 }
