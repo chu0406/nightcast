@@ -52,6 +52,11 @@ def stamp(exe):
     return mark, key, exe.exists() and mark.exists() and mark.read_text() == key
 
 
+def apple_chip():
+    """這台是不是 Apple 晶片的 Mac。不能問 Python：Intel 版的 Python 會說自己是 x86_64。"""
+    return sys.platform == "darwin" and subprocess.run(["sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True).stdout.strip() == "1"
+
+
 def build(name):
     """需要時編譯，回傳執行檔路徑。"""
     BIN.mkdir(exist_ok=True)
@@ -59,8 +64,11 @@ def build(name):
     mark, key, fresh = stamp(exe)
     if fresh:
         return str(exe)
-    for native in ("-march=native", "-mcpu=native", None):
-        cmd = ["cc", "-O3", "-pthread"] + ([native] if native else []) + [str(src), "-o", str(exe), "-lm"]
+    flags = [["-march=native"], ["-mcpu=native"], []]
+    if apple_chip():                                     # Python 是 Intel 版時，cc 也會編成 Intel 版，在 M3 上慢一半
+        flags.insert(0, ["-arch", "arm64"])
+    for native in flags:
+        cmd = ["cc", "-O3", "-pthread", *native] + [str(src), "-o", str(exe), "-lm"]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if not r.returncode:
             mark.write_text(key)
