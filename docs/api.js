@@ -54,7 +54,7 @@ function fromLines(lines, source) {
   // 模型常見的誤讀：「※僅限能使用的武器類別」的 ※ 讀成別的字；最後的「＋3」讀成「＋8」（詞條最高只到 ＋4）
   lines = lines.map(([t, ...at]) => [t.replace(/.{0,3}限能使用的武.*/, "").replace(/([+＋十])\s*[8８]\s*$/, "$13"), ...at]).filter(l => l[0]);
   N ??= matcher(ENGINE.normal); D ??= matcher(ENGINE.deep); C ??= matcher(ENGINE.curses);
-  const deep = source.includes("深夜"), seen = lines.some(([t]) => t.includes("暗") && t.includes("景") || t.includes("暗淡") || t.includes("暗澹")), r = {...(deep ? parseDeep(lines, D, C) : source === "小壺普通" ? parseDeep(lines, N, () => [null, 0, 0]) : parse(lines, N))};
+  const deep = source.includes("深夜"), seen = lines.some(([t]) => t.includes("暗") && t.includes("景") || t.includes("暗淡") || t.includes("暗澹")), r = {...(deep ? parseDeep(lines, D, C) : source.startsWith("小壺普通") ? parseDeep(lines, N, () => [null, 0, 0]) : parse(lines, N))};
   if (r.color && seen !== deep) r.error = `這張看起來是${seen ? "深夜" : "普通"}遺物，和上面選的不同`; return r;
 }
 /* 第一次用才開 Worker、下載模型 */
@@ -75,7 +75,7 @@ return {fromLines, lines, warm: () => { if (!worker) { start(); worker.postMessa
 /* 網頁版的後端：和 app.py 的 api() 提供一樣的功能，但全部在瀏覽器裡算。畫面由 build.py 直接取自 ui.html。
    計算用的是 core/ 的 C 程式（編成 WebAssembly），排路線是 murk.py 與 cli.py 的 JavaScript 版。 */
 const WEB = (() => {
-const COLORS = ["紅", "藍", "黃", "綠"], SOURCES = ["小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜"], SPACE = 2 ** 32, STEP = 4096;
+const COLORS = ["紅", "藍", "黃", "綠"], SOURCES = ["小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜", "小壺普通舊", "小壺深夜舊", "收藏家深夜舊"], SPACE = 2 ** 32, STEP = 4096;
 const num = n => Math.round(n).toLocaleString("zh-TW"), hex = x => "0x" + (x >>> 0).toString(16).toUpperCase().padStart(8, "0");
 let slowGPU = false, gpuNote = "還沒試過，按「開始找種子」時會測";
 
@@ -355,26 +355,26 @@ function run(args, input) {
 const lines = r => r.out.split("\n").filter(Boolean);
 const shown = r => { const x = r.split("|"); return [`${x[3]}，${x[2]}，${x[4]}：${x[5]}`, +x[6]] };
 const deepAt = async (seed, shop, pos, n = 1) => lines(await run(["deep", "dump", seed, shop, pos, n])).map(shown);
-const jarAt = async (seed, pos, n = 1) => lines(await run(["jar", "dump", seed, pos, n])).map(shown);
+const jarAt = async (seed, pos, n = 1, old = false) => lines(await run(["jar", old ? "dump-old" : "dump", seed, pos, n])).map(shown);
 const bigAt = async (seed, old, pos) => { const r = lines(await run(["solve", "--dump", seed, +old, pos])).find(l => l.includes("|")).split("|"); return r[3] + "｜" + r.slice(4, 7).join("｜") };
 
 /* ---------- 找目標（對應 app.py 的 find_all） ---------- */
-const PRICE = {"新": [0, 5], "舊": [0, 5], "小壺普通": [600, 0], "小壺": [1800, 0], "收藏家": [0, 10]};      // [暗痕, 王證]
+const PRICE = {"新": [0, 5], "舊": [0, 5], "小壺普通": [600, 0], "小壺": [1800, 0], "收藏家": [0, 10], "小壺普通舊": [600, 0], "小壺舊": [1800, 0], "收藏家舊": [0, 10]};      // [暗痕, 王證]
 const splitAffix = t => { for (const b of ENGINE.curses) if (t.endsWith("（" + b + "）")) return {name: t.slice(0, -b.length - 2), bad: b}; return {name: t} };
 async function findAll(seed, pos, far) {
   if (!(far >= 1 && far <= 5e6)) throw new Error("「往後找」要在 1 到 5,000,000 之間");
   const all = get("wish", {bad: [], goals: []}), wish = {...all, goals: all.goals.filter(g => !g.off)}, rows = new Map; if (!wish.goals.length) throw new Error("還沒有想要的遺物，請先在左邊新增");
   const add = (goal, kind, p, color, affixes, size) => { const code = p + (kind === "新" ? "" : kind); let r = rows.get(code);
-    if (!r) rows.set(code, r = {code, kind, deep: kind === "小壺" || kind === "收藏家", pos: p, color, size, loops: Math.round((p - pos) / (4 * flip())), affixes, murk: PRICE[kind][0], sigil: PRICE[kind][1], goals: []}); if (!r.goals.includes(goal)) r.goals.push(goal) };
+    if (!r) rows.set(code, r = {code, kind, deep: /^(小壺|收藏家)舊?$/.test(kind), pos: p, color, size, loops: Math.round((p - pos) / (4 * flip())), affixes, murk: PRICE[kind][0], sigil: PRICE[kind][1], goals: []}); if (!r.goals.includes(goal)) r.goals.push(goal) };
   for (const [kind, tag] of [["普通", "目標"], ["深夜", "深夜"]]) {
     const mine = wish.goals.map((g, i) => i).filter(i => wish.goals[i].kind === kind); if (!mine.length) continue;
     const text = mine.map(i => { const g = wish.goals[i], bad = ENGINE.curses.filter(b => wish.bad.includes(b) || g.bad.includes(b)); return [tag, g.colors.join("") || "任意", ...g.slots.map(s => s.join(" 或 ")), ...(kind === "深夜" && bad.length ? ["不要: " + bad.join(", ")] : [])].join(" | ") }).join("\n") + "\n";
     const r = await run([...(kind === "深夜" ? ["deep", "find"] : ["find"]), seed, pos, far, "-"], text); if (r.code) throw new Error(r.out.trim().slice(-300));
     for (const l of lines(r)) { const x = l.split("|"); if (x[0] !== "HIT") continue; const goal = mine[x[1] - 1];
-      if (kind === "普通") add(goal, x[2] === "壺" ? "小壺普通" : x[2], +x[3], x[4], x.slice(5).map(name => ({name})), " 小中大"[x.length - 5]);
-      else add(goal, x[2] === "收藏家" ? "收藏家" : "小壺", +x[3], x[5], x[7].split("／").map(splitAffix), x[4]) }
+      if (kind === "普通") add(goal, x[2].replace("壺", "小壺普通"), +x[3], x[4], x.slice(5).map(name => ({name})), " 小中大"[x.length - 5]);
+      else add(goal, x[2].replace("皆可", "小壺"), +x[3], x[5], x[7].split("／").map(splitAffix), x[4]) }
   }
-  const out = [...rows.values()].filter(r => !(r.kind === "新" && rows.get(r.pos + "小壺普通")?.size === "大")).sort((a, b) => a.pos - b.pos);   // 小壺也出同一顆，就只列小壺
+  const out = [...rows.values()].filter(r => !((r.kind === "新" || r.kind === "舊") && rows.get(r.pos + "小壺普通" + r.kind.replace("新", ""))?.size === "大")).sort((a, b) => a.pos - b.pos);   // 小壺也出同一顆，就只列小壺
   const goals = wish.goals.map(() => ({count: 0, near: null})), keep = [];
   for (const r of out) { const fresh = r.goals.some(g => goals[g].count < 5); for (const g of r.goals) { goals[g].count++; goals[g].near ??= r.loops } if (fresh || keep.length < 100) keep.push(r) }      // 每個目標至少留最近 5 顆
   return {rows: keep.slice(0, 400), total: out.length, goals, far};
@@ -426,7 +426,8 @@ function planRoute(used, cur, target, end, flip, jar, inJar) {
   const out = []; for (const s of all) if ((s[0] === "jar" || s[0] === "spin") && out.at(-1)?.[0] === s[0]) out[out.length - 1] = [s[0], out.at(-1)[1] + s[1]]; else out.push(s);      // 連續的合成一步
   return end === "board" ? [...out, ["board"]] : out;
 }
-const KINDS = {"小壺普通": ["jar", "小壺的普通新池「情景原石」（600 暗痕，沒有「至 1.02」小字的）", 0, "小壺普通"], "小壺": ["jar", "小壺的深夜新池「暗淡情景原石」（1,800 暗痕，沒有「至 1.02」小字的）", 0, "小壺深夜"], "收藏家": ["board", "收藏家的深夜新池「大型暗淡情景原石」（10 王證，沒有「至 1.02」小字的）", 10, "收藏家深夜"], "舊": ["board", "收藏家的普通舊池「大型情景原石」（5 王證，有「至 1.02」小字的）", 5, "收藏家舊"], "新": ["board", "收藏家的普通新池「大型情景原石」（5 王證，沒有「至 1.02」小字的）", 5, "收藏家新"]};
+/* 帶「舊」的要排在「舊」前面，targetOf 才認得對 */
+const KINDS = {"小壺普通舊": ["jar", "小壺的普通舊池「情景原石」（600 暗痕，有「至 1.02」小字的）", 0, "小壺普通舊"], "小壺舊": ["jar", "小壺的深夜舊池「暗淡情景原石」（1,800 暗痕，有「至 1.02」小字的）", 0, "小壺深夜舊"], "收藏家舊": ["board", "收藏家的深夜舊池「大型暗淡情景原石」（10 王證，有「至 1.02」小字的）", 10, "收藏家深夜舊"], "小壺普通": ["jar", "小壺的普通新池「情景原石」（600 暗痕，沒有「至 1.02」小字的）", 0, "小壺普通"], "小壺": ["jar", "小壺的深夜新池「暗淡情景原石」（1,800 暗痕，沒有「至 1.02」小字的）", 0, "小壺深夜"], "收藏家": ["board", "收藏家的深夜新池「大型暗淡情景原石」（10 王證，沒有「至 1.02」小字的）", 10, "收藏家深夜"], "舊": ["board", "收藏家的普通舊池「大型情景原石」（5 王證，有「至 1.02」小字的）", 5, "收藏家舊"], "新": ["board", "收藏家的普通新池「大型情景原石」（5 王證，沒有「至 1.02」小字的）", 5, "收藏家新"]};
 const targetOf = raw => { for (const k in KINDS) if (raw.endsWith(k)) return [+raw.slice(0, -k.length), k]; return [+raw, "新"] };
 async function routeOne(seed, used, cur, kind, t, inJar) {
   const [end, what, sigil, source] = KINDS[kind], F = flip(), J = jar();
@@ -441,9 +442,9 @@ async function routeOne(seed, used, cur, kind, t, inJar) {
     steps.at(-1).after = at;
   }
   if (at !== t) throw new Error("路線驗算不符");
-  const [[goal, n]] = kind === "小壺普通" ? await jarAt(seed, at, 1) : kind === "新" || kind === "舊" ? [[await bigAt(seed, kind === "舊", at), 4]] : await deepAt(seed, end, at, 1);
+  const [[goal, n]] = kind.startsWith("小壺普通") ? await jarAt(seed, at, 1, kind.endsWith("舊")) : kind === "新" || kind === "舊" ? [[await bigAt(seed, kind === "舊", at), 4]] : await deepAt(seed, end + (kind.endsWith("舊") ? "-old" : ""), at, 1);
   steps.push({type: "buy", n: 1, source, at, expect: [goal], goal_text: goal, final: true});
-  return {steps, goal, what, loops, spins, jar: opens, murk: stones * 600 + ({"小壺普通": 600, "小壺": 1800}[kind] || 0), sigil, next: t + n + (end === "jar" ? J : F), in_jar: end === "jar"};
+  return {steps, goal, what, loops, spins, jar: opens, murk: stones * 600 + ({"小壺普通": 600, "小壺": 1800}[kind.replace("舊", "")] || 0), sigil, next: t + n + (end === "jar" ? J : F), in_jar: end === "jar"};
 }
 async function routeAll(seed, pos, inJar, codes) {
   const items = [...new Set(codes)].map(targetOf).sort((a, b) => a[0] - b[0]); if (!items.length) throw new Error("請先選想拿的遺物");
@@ -460,17 +461,17 @@ async function routeAll(seed, pos, inJar, codes) {
 /* ---------- 找回位置（對應 app.py 的 locate） ---------- */
 async function locate(q) {
   const {source, seed, relics, expect} = q; if (!relics.length) throw new Error("請至少輸入 1 顆");
-  const text = relicText(source, relics), F = flip(), J = jar(), start = Math.max(0, q.start), stop = Math.max(q.stop, start + 20000), inJar = source.startsWith("小壺"), deep = source.includes("深夜"); let found;
+  const text = relicText(source, relics), F = flip(), J = jar(), start = Math.max(0, q.start), stop = Math.max(q.stop, start + 20000), inJar = source.startsWith("小壺"), deep = source.includes("深夜"), old = source.endsWith("舊"), where = (inJar ? "jar" : "board") + (old ? "-old" : ""); let found;
   const L = async (a, t) => lines(await run(a, t)).filter(l => l.startsWith("AT"));
-  if (source === "小壺普通") found = (await L(["jar", "locate", seed, start, stop, "-"], text)).map(l => +l.split(" ")[2]);
-  else if (deep) found = (await L(["scan_deep", "-", "locate", seed, start, stop], text.replace(/^(.) \| /gm, "$1 | - | "))).map(l => l.split(" ")).filter(x => (x[1] === "jar") === inJar).map(x => +x[2]);
-  else found = (await L(["solve", "--locate", seed, start, stop - start], "池: 新\n" + text)).map(l => l.split("|")).filter(x => (x[1] === "1") === (source === "收藏家舊")).map(x => +x[2]);
+  if (source.startsWith("小壺普通")) found = (await L(["jar", old ? "locate-old" : "locate", seed, start, stop, "-"], text)).map(l => +l.split(" ")[2]);
+  else if (deep) found = (await L(["scan_deep", "-", "locate", seed, start, stop], text.replace(/^(.) \| /gm, "$1 | - | "))).map(l => l.split(" ")).filter(x => x[1] === where).map(x => +x[2]);
+  else found = (await L(["solve", "--locate", seed, start, stop - start], "池: 新\n" + text)).map(l => l.split("|")).filter(x => (x[1] === "1") === old).map(x => +x[2]);
   const n = Math.max(q.bought || 0, relics.length), out = [];
   // 長路線加上詞條少時會有上千個符合的位置，先排好最可能的再往下算
   const off = p => Math.abs(expect - p), pot = p => off(p) % F !== 0 && off(p) % J === 0 && off(p) <= SHORT * 4 * J, odd = p => +(off(p) % F !== 0 && !pot(p));      // pot：在小壺少翻或多翻（或少開、多開）
   if (expect != null) found.sort((a, b) => odd(a) - odd(b) || off(a) - off(b));
   for (const p of found.slice(0, 8)) {
-    const used = deep || inJar ? (await (deep ? deepAt(seed, inJar ? "jar" : "board", p, n) : jarAt(seed, p, n))).reduce((x, y) => x + y[1], 0) : 4 * n, r = {pos: p, next: p + used + (inJar ? J : F), in_jar: inJar};
+    const used = deep || inJar ? (await (deep ? deepAt(seed, where, p, n) : jarAt(seed, p, n, old))).reduce((x, y) => x + y[1], 0) : 4 * n, r = {pos: p, next: p + used + (inJar ? J : F), in_jar: inJar};
     if (expect != null) { r.off = expect - p; r.pages = r.off % F === 0 ? r.off / F : null; if (pot(p)) { r.pages = r.off / J; r.jar = true } } out.push(r) }
   if (expect != null) out.sort((a, b) => (a.pages === null) - (b.pages === null) || Math.abs(a.off) - Math.abs(b.off));
   return {found: out.slice(0, 8), total: found.length};

@@ -8,7 +8,7 @@
   python3 cli.py route 種子 目前位置 目標 [目標 …] [--sigil] [--in-jar]
   python3 cli.py locate 種子 遺物.txt
 
-route 的「目標」直接抄 find 列出的代號：174615新、147856舊、518725小壺、334740收藏家。
+route 的「目標」直接抄 find 列出的代號：174615新、147856舊、518725小壺、334740收藏家；後面加「舊」是舊池，例如 518725小壺舊。
 預設用暗痕補位置與核對（不花王證）；--sigil 改用舊的王證走法。
 """
 import argparse, difflib, hashlib, re, subprocess, sys, time
@@ -40,7 +40,7 @@ def wide(stock):
 
 
 FEW = 1300                 # 倉庫遺物少於這個數（粗估）就先找前面的起點；只影響順序
-SOURCES = ("小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜")   # core/scan.c 支援的原石
+SOURCES = ("小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜", "小壺普通舊", "小壺深夜舊", "收藏家深夜舊")   # core/scan.c 支援的原石
 
 
 def stamp(exe):
@@ -216,9 +216,10 @@ def scan_result(out):
 
 def source_of(text):
     pool = next((l.split(":", 1)[-1].split("：", 1)[-1].strip() for l in text.splitlines() if l.strip().startswith("池")), "新")
+    old = "舊" if "舊" in pool else ""
     if "深夜" in pool:
-        return "收藏家深夜" if "收藏家" in pool else "小壺深夜"
-    return "小壺普通" if "小壺" in pool else "收藏家舊" if "舊" in pool else "收藏家新"
+        return ("收藏家深夜" if "收藏家" in pool else "小壺深夜") + old
+    return "小壺普通" + old if "小壺" in pool else "收藏家舊" if "舊" in pool else "收藏家新"
 
 
 def scan(a):
@@ -283,12 +284,12 @@ def find(a):
         for l in out.splitlines():
             if l.startswith("HIT"):
                 r = l.split("|")
-                if r[2] == "壺":
-                    rows.append((int(r[3]), "普通%s" % r[1], r[3] + "小壺普通", "600 暗痕", r[4], "%s（%s石）" % ("｜".join(r[5:]), " 小中大"[len(r) - 5])))
-                    in_jar.add((r[1], r[3]) if len(r) == 8 else None)
+                if r[2][0] == "壺":
+                    rows.append((int(r[3]), "普通%s" % r[1], r[3] + "小壺普通" + r[2][1:], "600 暗痕", r[4], "%s（%s石）" % ("｜".join(r[5:]), " 小中大"[len(r) - 5])))
+                    in_jar.add((r[1], r[3], r[2][1:]) if len(r) == 8 else None)
                 else:
                     rows.append((int(r[3]), "普通%s" % r[1], r[3] + ("舊" if r[2] == "舊" else "新"), "5 王證", r[4], "｜".join(r[5:])))
-        rows = [x for x in rows if not (x[2].endswith("新") and (x[1][2:], x[2][:-1]) in in_jar)]      # 小壺也出同一顆，就只列小壺
+        rows = [x for x in rows if not (x[3] == "5 王證" and (x[1][2:], x[2][:-1], x[2][-1].strip("新")) in in_jar)]      # 小壺也出同一顆，就只列小壺
     if "深夜" in kinds:
         code, out = run([build("deep"), "find", seed, a.pos, a.max, file])
         if code:
@@ -296,8 +297,8 @@ def find(a):
         for l in out.splitlines():
             if l.startswith("HIT"):
                 r = l.split("|")
-                shop = "收藏家" if r[2] == "收藏家" else "小壺"
-                rows.append((int(r[3]), "深夜%s" % r[1], r[3] + shop, "10 王證" if shop == "收藏家" else "1800 暗痕",
+                shop = r[2].replace("皆可", "小壺")
+                rows.append((int(r[3]), "深夜%s" % r[1], r[3] + shop, "10 王證" if shop.startswith("收藏家") else "1800 暗痕",
                              r[5], "%s（%s石）" % (r[7], r[4])))
     rows.sort()
     for pos, kind, code, price, color, what in rows[:a.show]:
@@ -309,13 +310,15 @@ def find(a):
 
 def locate(a):
     file, text, rows = relic_lines(a.file)
-    if source_of(text) == "小壺普通":
-        _, out = run([build("jar"), "locate", seed_of(a.seed), 0, a.max, file])
-        hits = [(int(p), "小壺普通", int(q) + a.jar) for _, _, p, q in (l.split() for l in out.splitlines() if l.startswith("AT"))]
+    source = source_of(text)
+    old = source.endswith("舊")
+    if source.startswith("小壺普通"):
+        _, out = run([build("jar"), "locate-old" if old else "locate", seed_of(a.seed), 0, a.max, file])
+        hits = [(int(p), source, int(q) + a.jar) for _, _, p, q in (l.split() for l in out.splitlines() if l.startswith("AT"))]
     elif is_deep(text):
         _, out = run([build("scan_deep"), file, "locate", seed_of(a.seed), 0, a.max])
-        hits = [(int(p), "小壺" if w == "jar" else "收藏家", int(q) + (a.jar if w == "jar" else a.flip))
-                for w, p, q in (l.split()[1:] for l in out.splitlines() if l.startswith("AT"))]
+        hits = [(int(p), ("小壺" if w.startswith("jar") else "收藏家") + ("舊池" if old else ""), int(q) + (a.jar if w.startswith("jar") else a.flip))
+                for w, p, q in (l.split()[1:] for l in out.splitlines() if l.startswith("AT")) if w.endswith("-old") == old]
     else:
         _, out = run([build("solve"), file, "--locate", seed_of(a.seed), 0, a.max])
         hits = [(int(h[2]), "舊池" if h[1] == "1" else "新池", int(h[2]) + 4 * len(rows) + a.flip)
@@ -377,14 +380,14 @@ def dump(seed, old, positions):
 
 
 def deep_at(seed, shop, pos, n=1):
-    """從 pos 連續買 n 顆深夜原石的結果：[(文字, 用掉幾個亂數)]。shop：jar／board。"""
+    """從 pos 連續買 n 顆深夜原石的結果：[(文字, 用掉幾個亂數)]。shop：jar／board，舊池加 -old。"""
     _, out = run([build("deep"), "dump", seed, shop, pos, n])
     return [("%s，%s，%s：%s" % (r[3], r[2], r[4], r[5]), int(r[6])) for r in (l.split("|") for l in out.splitlines())]
 
 
-def jar_at(seed, pos, n=1):
+def jar_at(seed, pos, n=1, old=False):
     """從 pos 連續買 n 顆小壺普通情景原石的結果，格式同 deep_at。"""
-    _, out = run([build("jar"), "dump", seed, pos, n])
+    _, out = run([build("jar"), "dump-old" if old else "dump", seed, pos, n])
     return [("%s，%s，%s：%s" % (r[3], r[2], r[4], r[5]), int(r[6])) for r in (l.split("|") for l in out.splitlines())]
 
 
@@ -406,7 +409,9 @@ def used(seed):
     return get
 
 
-KINDS = {"小壺普通": ("jar", "小壺的普通新池「情景原石」（600 暗痕，沒有「至 1.02」小字的）", 0),
+KINDS = {"小壺普通舊": ("jar", "小壺的普通舊池「情景原石」（600 暗痕，有「至 1.02」小字的）", 0), "小壺舊": ("jar", "小壺的深夜舊池「暗淡情景原石」（1,800 暗痕，有「至 1.02」小字的）", 0),
+         "收藏家舊": ("board", "收藏家的深夜舊池「大型暗淡情景原石」（10 王證，有「至 1.02」小字的）", 10),      # 帶「舊」的要排在「舊」前面，target_of 才認得對
+         "小壺普通": ("jar", "小壺的普通新池「情景原石」（600 暗痕，沒有「至 1.02」小字的）", 0),
          "小壺": ("jar", "小壺的深夜新池「暗淡情景原石」（1,800 暗痕，沒有「至 1.02」小字的）", 0), "收藏家": ("board", "收藏家的深夜新池「大型暗淡情景原石」（10 王證，沒有「至 1.02」小字的）", 10),
          "舊": ("board", "收藏家的普通舊池「大型情景原石」（5 王證，有「至 1.02」小字的）", 5), "新": ("board", "收藏家的普通新池「大型情景原石」（5 王證，沒有「至 1.02」小字的）", 5)}
 
@@ -455,17 +460,17 @@ def murk_route(seed, cur, kind, t, flip=141, jar=69, tail=None, in_jar=False):
                           "expect": [x for x, _ in got[:3]]})
             at += sum(u for _, u in got) + jar
         steps[-1]["after"] = at
-    if kind == "小壺普通":
-        goal, n = jar_at(seed, t, 1)[0]
+    if kind.startswith("小壺普通"):
+        goal, n = jar_at(seed, t, 1, kind.endswith("舊"))[0]
     elif kind in ("新", "舊"):
         goal, n = dump(seed, kind == "舊", [t])[t], 4
     else:
-        goal, n = deep_at(seed, end, t, 1)[0]
-    steps.append({"type": "buy", "n": 1, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊"}.get(kind, kind),
+        goal, n = deep_at(seed, end + ("-old" if kind.endswith("舊") else ""), t, 1)[0]
+    steps.append({"type": "buy", "n": 1, "source": {"小壺": "小壺深夜", "收藏家": "收藏家深夜", "新": "收藏家新", "舊": "收藏家舊", "小壺舊": "小壺深夜舊", "收藏家舊": "收藏家深夜舊"}.get(kind, kind),
                   "at": t, "do": ("在小壺第 1 頁，" if end == "jar" else "在收藏家看板第 1 頁，") + "買 1 顆%s＝目標" % what.split("的", 1)[1],
                   "expect": [goal], "goal_text": goal, "final": True})
     return {"steps": steps, "goal": goal, "what": what, "pos": t, "loops": loops, "spins": spins, "jar": opens,
-            "murk": stones * murk.PRICE + {"小壺普通": 600, "小壺": 1800}.get(kind, 0), "sigil": sigil,
+            "murk": stones * murk.PRICE + {"小壺普通": 600, "小壺": 1800}.get(kind.rstrip("舊"), 0), "sigil": sigil,
             "next": t + n + (jar if end == "jar" else flip), "in_jar": end == "jar", "kind": kind}
 
 
@@ -493,10 +498,10 @@ def print_murk(a):
 def route(a):
     for raw in a.target:                        # 同一個位置，不同原石會抽到不同遺物，只給數字會排錯目標
         if raw.isdigit():
-            sys.exit("代號 %s 不完整，要連後面的字一起抄，例如 %s小壺。寫法是 %s：小壺普通、小壺（深夜）、收藏家（深夜）、新、舊" % (raw, raw, raw + "＋原石種類"))
+            sys.exit("代號 %s 不完整，要連後面的字一起抄，例如 %s小壺。寫法是 %s：小壺普通、小壺（深夜）、收藏家（深夜）、新、舊；前三種的舊池後面再加「舊」" % (raw, raw, raw + "＋原石種類"))
     if not a.sigil:
         return print_murk(a)
-    if any(target_of(r)[0] in ("小壺普通", "小壺", "收藏家") for r in a.target):
+    if any(target_of(r)[0] not in ("新", "舊") for r in a.target):
         sys.exit("小壺和深夜目標請不要加 --sigil")
     seed, cur, total = seed_of(a.seed), a.pos, 0
     for raw in a.target:

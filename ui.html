@@ -27,7 +27,7 @@ header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px 
 #msg{margin:14px 0 0;padding:10px 14px;border-radius:8px;border:1px solid var(--bad);color:var(--bad);background:var(--card)}#msg.info{border-color:var(--ok);color:var(--ok)}
 main{padding:20px 0 90px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
 h2{font-size:17px;margin:0 0 10px}h2 .mut{font-weight:400;font-size:14px}
-.src{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.src{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .src label{border:1px solid var(--line);border-radius:10px;padding:11px 14px;cursor:pointer;display:block}.src label:has(:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .src.one label:not(:has(:checked)){display:none}.src input{position:absolute;opacity:0}.src strong{display:block}
 .photo{display:inline-block;background:var(--acc);color:var(--on);border-radius:9px;padding:11px 20px;font-size:17px;font-weight:600;cursor:pointer}.photo input{display:none}
@@ -123,7 +123,8 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 </main></div>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
-const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
+const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"],
+ ["小壺普通舊","小壺・情景原石（至 1.02）","600 暗痕一顆，商品名旁有小字","5 顆"],["小壺深夜舊","小壺・暗淡情景原石（至 1.02）","1,800 暗痕一顆，商品名旁有小字","4 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜舊","收藏家・大型暗淡情景原石（至 1.02）","10 王證一顆，商品名旁有小字","3 顆"]];
 let D={rules:{},fold:{},alias:[],names:[],deep:[],strong:[],curses:[]},WISH={bad:[],goals:[]},SES={},HITS=null,PICK=new Set(),FILTER={kind:"",free:false,goal:null},OPEN=-1,DRAFT=0,SCANNED=false,LASTFOUND=null,busy=false,FIX=false;
 let ME=(()=>{try{return localStorage.user||"我"}catch{return "我"}})();
 const setUser=u=>{try{localStorage.user=u}catch{}location.reload()};
@@ -196,7 +197,7 @@ let draftTimer;function saveDraft(now){SCANNED=false;clearTimeout(draftTimer);co
 /* 只有舊池上色並寫「至 1.02」，新池完全不提，才不會兩邊都看到 1.02 而看錯 */
 const isOld=s=>s.endsWith("舊"),pool=s=>isOld(s)?el("span",{className:"old",textContent:"舊池・至 1.02"}):"新池",marks=s=>el("span",{className:"kind"},kindOf(s),isOld(s)?" ":"・",pool(s));
 function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),5);srcSmall(true);note();saveDraft()}}),el("strong",{},name.replace("（至 1.02）","")+" ",marks(k)),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
-const NEED=()=>source()==="小壺普通"?4:3;
+const NEED=()=>source().startsWith("小壺普通")?4:3;
 const srcSmall=on=>{$("#src").classList.toggle("one",on);$("#srcopen").hidden=!on};$("#srcopen").onclick=()=>srcSmall(false);
 function note(){const s=D.start,x=s&&(source().startsWith("小壺")?s-D.flip+D.jar:s);
   $("#srcnote").textContent=$("#odd").checked?"會從比較大的範圍找，比較久。平常重開遊戲後直接去買，最快。":x?`重開遊戲後直接去買，起點幾乎固定。你上次換算下來是 ${num(x)}，會先從這附近找，沒有再擴大。`:"第一次使用還不知道你的起點，會找比較大的範圍。找到一次之後就會變快。"}
@@ -206,7 +207,7 @@ $("#photos").onchange=act(async e=>{const files=[...e.target.files];e.target.val
   await inLine(()=>{if(SCANNED)R.fill([]);SCANNED=false;return readPhotos(files,source,async r=>{R.fill([...R.read(),r],5);await saveDraft(true)},$("#pstat"))});
   const all=R.read(),n=all.reduce((s,r)=>s+r.doubt.filter(Boolean).length,0);$("#pstat").textContent=`共 ${all.length} 顆，再拍會接在後面。${n?`黃框 ${n} 個沒把握，請核對`:"再看一眼順序就好"}`});
 $("#scan").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`至少要 ${NEED()} 顆，而且要一次買完`);
-  if(source()==="小壺普通"&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!await ask("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
+  if(source().startsWith("小壺普通")&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!await ask("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
   if(doubts&&!await ask(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
   await saveDraft(true);await api("scan/start",{source:source(),relics,odd:$("#odd").checked,stock:$("#stock").value});await tick()});
 $("#stop").onclick=act(async()=>{await api("scan/stop");await tick()});

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* 找種子：小壺或收藏家、普通或深夜的原石都可以。
+/* 找種子：小壺或收藏家、普通或深夜、新池或舊池的原石都可以。
    用法：scan 種類 遺物.txt 種子起 種子迄 位置起 位置迄
-   種類：小壺普通、小壺深夜、收藏家新、收藏家舊、收藏家深夜
+   種類：小壺普通、小壺深夜、收藏家新、收藏家舊、收藏家深夜、小壺普通舊、小壺深夜舊、收藏家深夜舊
    遺物每行照抽出順序：顏色 | 詞條 | 詞條 | 詞條     （有幾條寫幾條；深夜的外形、負面效果不用寫）
    輸出：FOUND 種子 第一顆位置 抽完後位置，或 NONE */
 #define DEEP_LIB
@@ -12,25 +12,30 @@
 #include <immintrin.h>
 #define V16 1
 #endif
-enum { JN, JD, BN, BO, BD };
-static const char *KIND[] = {"小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜"};
+enum { JN, JD, BN, BO, BD, JNO, JDO, BDO, KINDS };              /* 順序要和 web/api.js 的 SOURCES 相同 */
+static const char *KIND[] = {"小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜", "小壺普通舊", "小壺深夜舊", "收藏家深夜舊"};
 typedef struct { int color, n, ns, s[3], e[3]; } Want;           /* 深夜：s＝是不是強詞條、e＝表內編號；普通：e＝名稱編號 */
 typedef struct { int off, k; uint32_t lo[3], w[3]; double p; } Con; /* 第一顆位置 + off 的亂數要落在這幾段之一 */
 static Want W[20]; static int NW, K, TOT; static uint32_t LO, HI; static unsigned long long SB; static atomic_int nfound; static Con C[64]; static int NC;
+
+static int k_old(void) { return K == BO || K >= JNO; }
+static int k_deep(void) { return K == JD || K == BD || K == JDO || K == BDO; }
+static int k_jar(void) { return K == JN || K == JD || K == JNO || K == JDO; }
+static int k_shop(void) { return (k_jar() ? 0 : BOARD_BIT) | (k_old() ? OLD_BIT : 0); }      /* 給 deep_roll */
 
 static int all(const uint32_t *a) {
   int p = 0;
   for (int i = 0; i < NW; i++) {
     const Want *w = &W[i];
-    if (K == JD || K == BD) {
-      Deep d; deep_roll(a + p, K == BD, &d);
+    if (k_deep()) {
+      Deep d; deep_roll(a + p, k_shop(), &d);
       if (d.n != w->n || d.ns != w->ns || d.color != w->color) return 0;
       for (int j = 0; j < w->n; j++) { int ok = 0; for (int k = 0; k < d.n; k++) ok |= d.strong[k] == w->s[j] && same_entry(w->s[j] ? DS : DW, d.e[k], w->e[j]); if (!ok) return 0; }
       p += d.used;
     } else {
       int c, n = 3, nm[3];
-      if (K == JN) { Jar r; if (jar_size(a[p]) != w->n) return 0; jar_roll(a + p, &r); c = r.color; n = r.n; memcpy(nm, r.name, sizeof nm); }
-      else roll(K == BO, a + p, &c, nm);
+      if (k_jar()) { Jar r; if (jar_size(a[p]) != w->n) return 0; jar_roll(a + p, k_old(), &r); c = r.color; n = r.n; memcpy(nm, r.name, sizeof nm); }
+      else roll(k_old(), a + p, &c, nm);
       if (c != w->color || n != w->n) return 0;
       for (int j = 0; j < n; j++) { int ok = 0; for (int k = 0; k < n; k++) ok |= nm[k] == w->e[j]; if (!ok) return 0; }
       p += 1 + n;
@@ -53,20 +58,21 @@ static void constraints(void) {
   int p = 0;
   for (int i = 0; i < NW; i++) {
     const Want *w = &W[i]; Con *c;
-    if (K == JD || K == BD) {
-      const int *t = w->n == 1 ? W1 : w->n == 2 ? W2 : W3; const DE *q = w->ns ? DS : DW; uint64_t T = 0, acc = 0;
-      if (K == JD) add(con(p), WS[w->n - 1], WS[w->n], 1000);
+    if (k_deep()) {
+      const int *t = w->n == 1 ? W1 : w->n == 2 ? W2 : W3; const DE *q = w->ns ? DS : DW; const int o = !w->ns && k_old(); uint64_t T = 0, acc = 0;
+#define QW(k) (o ? DWO[k] : q[k].w)
+      if (k_jar()) add(con(p), WS[w->n - 1], WS[w->n], 1000);
       add(con(p + 1), t[w->ns], t[w->ns + 1], w->n == 1 ? 200 : 1000);
       add(con(p + 2), w->color, w->color + 1, 4);
-      for (int k = 0; q[k].w; k++) T += q[k].w;
+      for (int k = 0; q[k].w; k++) T += QW(k);
       int seen = 0; c = con(p + 3);
-      for (int k = 0; q[k].w; acc += q[k++].w) for (int j = 0; j < w->n; j++) if (w->s[j] == (w->ns > 0) && same_entry(q, w->e[j], k)) { add(c, acc, acc + q[k].w, T); seen++; }
+      for (int k = 0; q[k].w; acc += QW(k), k++) for (int j = 0; j < w->n; j++) if (w->s[j] == (w->ns > 0) && QW(k) && same_entry(q, w->e[j], k)) { add(c, acc, acc + QW(k), T); seen++; }
       if (seen > 3) NC--;
       p += 3 + w->n + w->ns;
     } else {
-      if (K == JN) { c = con(p); for (int s = 0; s < 3; s++) { int g = (w->color * 3 + s) * 100; add(c, g + F[w->n - 1], g + F[w->n], 1200); } }
+      if (k_jar()) { c = con(p); for (int s = 0; s < 3; s++) { int g = (w->color * 3 + s) * 100; add(c, g + F[w->n - 1], g + F[w->n], 1200); } }
       else add(con(p), w->color, w->color + 1, 4);
-      const Tab *t = &TB[K == BO][3 - w->n]; int seen = 0; c = con(p + 1);
+      const Tab *t = &TB[k_old()][3 - w->n]; int seen = 0; c = con(p + 1);
       for (int k = 0; k < t->n; k++) for (int j = 0; j < w->n; j++) if (t->t[k].name == w->e[j]) { add(c, t->start[k], t->start[k] + t->t[k].w, t->total); seen++; }
       if (seen > 3 || !seen) NC--;                            /* 同名詞條太多段就不拿來篩 */
       p += 1 + w->n;
@@ -162,14 +168,14 @@ static int read_relics(FILE *f) {
     Want *w = &W[NW]; memset(w, 0, sizeof *w); w->color = col;
     for (int i = 1; i < np && w->n < 3; i++) {
       if (!strcmp(part[i], "-") || !strcmp(part[i], "水晶") || !strcmp(part[i], "巢狀") || !strcmp(part[i], "樹枝") || !strncmp(part[i], "負", 3)) continue;
-      if (K == JD || K == BD) {
+      if (k_deep()) {
         int a = look(DS, part[i]), b = look(DW, part[i]), xa = a >= 0 && !strcmp(DS[a].name, part[i]), xb = b >= 0 && !strcmp(DW[b].name, part[i]);
         if (!xa && !xb && (a == -2 || b == -2 || (a >= 0 && b >= 0))) { printf("詞條不只一個符合：%s\n", part[i]); return 1; }
         if (a < 0 && b < 0) { printf("查不到這個深夜詞條：%s\n", part[i]); return 1; }
         int st = xa || (!xb && a >= 0); w->s[w->n] = st; w->e[w->n++] = st ? a : b; w->ns += st;
       } else w->e[w->n++] = find_name(part[i]);
     }
-    if (!w->n || (w->n != 3 && (K == BN || K == BO || K == BD))) { printf("第 %d 顆的詞條數量不對（收藏家的一定有 3 條）\n", NW + 1); return 1; }
+    if (!w->n || (w->n != 3 && !k_jar())) { printf("第 %d 顆的詞條數量不對（收藏家的一定有 3 條）\n", NW + 1); return 1; }
     NW++;
   }
   if (NW < 3) { puts("至少要 3 顆"); return 1; }
@@ -185,7 +191,7 @@ static double prepare_all(void) {
 int main(int c, char **v) {
   deep_init();
   B(0,0,T310); B(0,1,T210); B(0,2,T110); B(1,0,T300); B(1,1,T200); B(1,2,T100);
-  K = -1; if (c == 7) for (int k = 0; k < 5; k++) if (!strcmp(v[1], KIND[k])) K = k;
+  K = -1; if (c == 7) for (int k = 0; k < KINDS; k++) if (!strcmp(v[1], KIND[k])) K = k;
   if (K < 0) { puts("用法見檔案開頭"); return 1; }
   setvbuf(stdout, 0, _IONBF, 0); FILE *f = fopen(v[2], "r"); if (!f) { puts("打不開檔案"); return 1; }
   if (read_relics(f)) return 1;

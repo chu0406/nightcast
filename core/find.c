@@ -2,7 +2,7 @@
 /* 找目標：可限定顏色，範圍可到數千萬。
    用法：find 種子 起始位置 個數 目標.txt
    目標每行：目標 | 顏色 | 詞條 | 詞條 | 詞條   （顏色可寫「任意」或多個字如「紅綠」；詞條 1～3 條；一格可以寫「A 或 B」，抽到任一個都算）
-   輸出：HIT|第幾個目標|新/舊|位置|顏色|詞條|詞條|詞條，以及 HIT|第幾個目標|壺|位置|顏色|詞條…（小壺的普通情景原石，1～3 條） */
+   輸出：HIT|第幾個目標|新/舊|位置|顏色|詞條|詞條|詞條，以及 HIT|第幾個目標|壺/壺舊|位置|顏色|詞條…（小壺的普通情景原石，1～3 條） */
 #define main solve_main
 #include "solve.c"
 #undef main
@@ -45,18 +45,18 @@ int main(int argc, char **argv) {
   }
   if (!nw) { puts("沒有目標"); return 1; }
   uint32_t *a = stream(seed, from + len + 8);
-  for (uint32_t o = from; o < from + len; o++) for (int p = 0; p < 2; p++) {
+  for (uint32_t o = from; o < from + len; o++) { Jar was; for (int p = 0; p < 2; p++) {
     int c, n[3]; roll(p, a + o, &c, n);
     for (int t = 0; t < nw; t++) {
       if ((w[t].mask >> c & 1) && covers(&w[t], n, 3)) printf("HIT|%d|%s|%u|%s|%s|%s|%s\n", t + 1, p ? "舊" : "新", o, COL[c], NAMES[n[0]], NAMES[n[1]], NAMES[n[2]]);
     }
-    if (p) continue;
-    Jar j; jar_roll(a + o, &j);
+    Jar j; jar_roll(a + o, p, &j);
+    if (!p) was = j; else if (!memcmp(j.name, was.name, j.n * sizeof *j.name)) continue;      /* 新池也出同一顆，就只列新池 */
     for (int t = 0; t < nw; t++) {
       if (!(w[t].mask >> j.color & 1) || w[t].n > j.n) continue;
       if (!covers(&w[t], j.name, j.n)) continue;
-      printf("HIT|%d|壺|%u|%s", t + 1, o, COL[j.color]); for (int k = 0; k < j.n; k++) printf("|%s", NAMES[j.name[k]]); puts("");
+      printf("HIT|%d|%s|%u|%s", t + 1, p ? "壺舊" : "壺", o, COL[j.color]); for (int k = 0; k < j.n; k++) printf("|%s", NAMES[j.name[k]]); puts("");
     }
-  }
+  } }
   return 0;
 }

@@ -53,7 +53,7 @@ function fromLines(lines, source) {
   // 模型常見的誤讀：「※僅限能使用的武器類別」的 ※ 讀成別的字；最後的「＋3」讀成「＋8」（詞條最高只到 ＋4）
   lines = lines.map(([t, ...at]) => [t.replace(/.{0,3}限能使用的武.*/, "").replace(/([+＋十])\s*[8８]\s*$/, "$13"), ...at]).filter(l => l[0]);
   N ??= matcher(ENGINE.normal); D ??= matcher(ENGINE.deep); C ??= matcher(ENGINE.curses);
-  const deep = source.includes("深夜"), seen = lines.some(([t]) => t.includes("暗") && t.includes("景") || t.includes("暗淡") || t.includes("暗澹")), r = {...(deep ? parseDeep(lines, D, C) : source === "小壺普通" ? parseDeep(lines, N, () => [null, 0, 0]) : parse(lines, N))};
+  const deep = source.includes("深夜"), seen = lines.some(([t]) => t.includes("暗") && t.includes("景") || t.includes("暗淡") || t.includes("暗澹")), r = {...(deep ? parseDeep(lines, D, C) : source.startsWith("小壺普通") ? parseDeep(lines, N, () => [null, 0, 0]) : parse(lines, N))};
   if (r.color && seen !== deep) r.error = `這張看起來是${seen ? "深夜" : "普通"}遺物，和上面選的不同`; return r;
 }
 /* 第一次用才開 Worker、下載模型 */

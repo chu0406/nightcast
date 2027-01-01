@@ -29,7 +29,7 @@ header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px 
 #msg{margin:14px 0 0;padding:10px 14px;border-radius:8px;border:1px solid var(--bad);color:var(--bad);background:var(--card)}#msg.info{border-color:var(--ok);color:var(--ok)}
 main{padding:20px 0 90px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
 h2{font-size:17px;margin:0 0 10px}h2 .mut{font-weight:400;font-size:14px}
-.src{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.src{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .src label{border:1px solid var(--line);border-radius:10px;padding:11px 14px;cursor:pointer;display:block}.src label:has(:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .src.one label:not(:has(:checked)){display:none}.src input{position:absolute;opacity:0}.src strong{display:block}
 .photo{display:inline-block;background:var(--acc);color:var(--on);border-radius:9px;padding:11px 20px;font-size:17px;font-weight:600;cursor:pointer}.photo input{display:none}
@@ -134,12 +134,13 @@ footer{text-align:center}#log[open]{display:flex;flex-direction:column;max-heigh
 </section>
 <footer class="mut small">最近更新：2027/1/1・<button class="link" id="logopen">更新日誌</button></footer>
 </main></div>
-<dialog id="log" aria-labelledby="logtitle"><h2 id="logtitle" tabindex="-1" autofocus>更新日誌</h2><div><h3>2027/1/1</h3><ul><li>選遺物時，一格可以放好幾個詞條，抽到任一個就算符合。遊戲裡不會同時出現的組合會提醒。</li><li>用顯示卡找種子變快了，在 M3 Mac 上實測約快 3 倍，其他裝置不一定。</li><li>購買步驟會標明普通或深夜、新池或舊池。輪到買目標時，畫面最上方會提醒「下一抽就是目標遺物」。</li></ul><h3>2026/12/31</h3><ul><li><b class="warn">要重新操作：</b>以前排好的路線不會自動更新，要到「選遺物」重新按一次「排路線」。</li><li>小壺也能長按 R1 連續翻頁跑輪，路線的步驟通常更少，也更省暗痕。</li><li>路線最後一步只買目標那 1 顆。</li><li>可以拍照或選照片輸入遺物。用電腦時，也能掃 QR code 改用手機拍。</li><li>手機找種子太慢時，可以把遺物複製給 AI 算，再把種子和位置填回來。</li><li>修正用顯示卡找種子時，少數情況會找不到正確的種子。</li><li>修正兩格詞條的條件重疊時，會漏列部分遺物。</li></ul><p class="mut small">更早的更新：<a href="https://github.com/chu0406/nightcast/releases" target="_blank" rel="noopener">GitHub</a></p></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="go" id="logclose">關閉</button></div></dialog>
-<script src="engine.js?v=080efba6"></script>
-<script src="api.js?v=5a9b1be5"></script>
+<dialog id="log" aria-labelledby="logtitle"><h2 id="logtitle" tabindex="-1" autofocus>更新日誌</h2><div><h3>2027/1/1</h3><ul><li>舊池（有「至 1.02」小字）的小壺情景原石、小壺和收藏家的暗淡情景原石也能預測了。選遺物時會一起找，也能用來找種子。</li><li>選遺物時，一格可以放好幾個詞條，抽到任一個就算符合。遊戲裡不會同時出現的組合會提醒。</li><li>用顯示卡找種子變快了，在 M3 Mac 上實測約快 3 倍，其他裝置不一定。</li><li>購買步驟會標明普通或深夜、新池或舊池。輪到買目標時，畫面最上方會提醒「下一抽就是目標遺物」。</li></ul><h3>2026/12/31</h3><ul><li><b class="warn">要重新操作：</b>以前排好的路線不會自動更新，要到「選遺物」重新按一次「排路線」。</li><li>小壺也能長按 R1 連續翻頁跑輪，路線的步驟通常更少，也更省暗痕。</li><li>路線最後一步只買目標那 1 顆。</li><li>可以拍照或選照片輸入遺物。用電腦時，也能掃 QR code 改用手機拍。</li><li>手機找種子太慢時，可以把遺物複製給 AI 算，再把種子和位置填回來。</li><li>修正用顯示卡找種子時，少數情況會找不到正確的種子。</li><li>修正兩格詞條的條件重疊時，會漏列部分遺物。</li></ul><p class="mut small">更早的更新：<a href="https://github.com/chu0406/nightcast/releases" target="_blank" rel="noopener">GitHub</a></p></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="go" id="logclose">關閉</button></div></dialog>
+<script src="engine.js?v=a47be68e"></script>
+<script src="api.js?v=727029d8"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
-const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"]];
+const SRC=[["小壺普通","小壺・情景原石","建議用這個：600 暗痕一顆，不花王證","一次買 5 顆，共 3,000 暗痕"],["小壺深夜","小壺・暗淡情景原石","1,800 暗痕一顆","4 顆"],["收藏家新","收藏家・大型情景原石","5 王證一顆","3 顆"],["收藏家深夜","收藏家・大型暗淡情景原石","10 王證一顆","3 顆"],
+ ["小壺普通舊","小壺・情景原石（至 1.02）","600 暗痕一顆，商品名旁有小字","5 顆"],["小壺深夜舊","小壺・暗淡情景原石（至 1.02）","1,800 暗痕一顆，商品名旁有小字","4 顆"],["收藏家舊","收藏家・大型情景原石（至 1.02）","5 王證一顆，商品名旁有小字","3 顆"],["收藏家深夜舊","收藏家・大型暗淡情景原石（至 1.02）","10 王證一顆，商品名旁有小字","3 顆"]];
 let D={rules:{},fold:{},alias:[],names:[],deep:[],strong:[],curses:[]},WISH={bad:[],goals:[]},SES={},HITS=null,PICK=new Set(),FILTER={kind:"",free:false,goal:null},OPEN=-1,DRAFT=0,SCANNED=false,LASTFOUND=null,busy=false,FIX=false;
 let ME=WEB.me;
 const onPhone=true;   // 網頁版沒有「連接手機」和「結束程式」
@@ -208,7 +209,7 @@ let draftTimer;function saveDraft(now){SCANNED=false;clearTimeout(draftTimer);co
 /* 只有舊池上色並寫「至 1.02」，新池完全不提，才不會兩邊都看到 1.02 而看錯 */
 const isOld=s=>s.endsWith("舊"),pool=s=>isOld(s)?el("span",{className:"old",textContent:"舊池・至 1.02"}):"新池",marks=s=>el("span",{className:"kind"},kindOf(s),isOld(s)?" ":"・",pool(s));
 function drawSrc(v){$("#src").replaceChildren(...SRC.map(([k,name,price,how])=>el("label",{},el("input",{type:"radio",name:"src",value:k,checked:k===v,onchange:()=>{try{localStorage.src=k}catch{}R.fill(R.read(),5);srcSmall(true);note();saveDraft()}}),el("strong",{},name.replace("（至 1.02）","")+" ",marks(k)),el("span",{className:"mut small",textContent:price+"　"+how}))));note()}
-const NEED=()=>source()==="小壺普通"?4:3;
+const NEED=()=>source().startsWith("小壺普通")?4:3;
 const srcSmall=on=>{$("#src").classList.toggle("one",on);$("#srcopen").hidden=!on};$("#srcopen").onclick=()=>srcSmall(false);
 function note(){const s=D.start,x=s&&(source().startsWith("小壺")?s-D.flip+D.jar:s);
   $("#srcnote").textContent=$("#odd").checked?"會從比較大的範圍找，比較久。平常重開遊戲後直接去買，最快。":x?`重開遊戲後直接去買，起點幾乎固定。你上次換算下來是 ${num(x)}，會先從這附近找，沒有再擴大。`:"第一次使用還不知道你的起點，會找比較大的範圍。找到一次之後就會變快。"}
@@ -218,7 +219,7 @@ $("#photos").onchange=act(async e=>{const files=[...e.target.files];e.target.val
   await inLine(()=>{if(SCANNED)R.fill([]);SCANNED=false;return readPhotos(files,source,async r=>{R.fill([...R.read(),r],5);await saveDraft(true)},$("#pstat"))});
   const all=R.read(),n=all.reduce((s,r)=>s+r.doubt.filter(Boolean).length,0);$("#pstat").textContent=`共 ${all.length} 顆，再拍會接在後面。${n?`黃框 ${n} 個沒把握，請核對`:"再看一眼順序就好"}`});
 $("#scan").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.length<NEED())throw new Error(`至少要 ${NEED()} 顆，而且要一次買完`);
-  if(source()==="小壺普通"&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!await ask("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
+  if(source().startsWith("小壺普通")&&relics.length===4&&relics.every(x=>x.affixes.filter(Boolean).length===1)&&!await ask("4 顆都只有 1 條詞條，線索偏少，有機會找到假種子。要繼續嗎？"))return;
   if(doubts&&!await ask(`還有 ${doubts} 個黃框沒改過，都核對過了嗎？`))return;
   await saveDraft(true);await api("scan/start",{source:source(),relics,odd:$("#odd").checked,stock:$("#stock").value});await tick()});
 $("#stop").onclick=act(async()=>{await api("scan/stop");await tick()});
@@ -452,13 +453,13 @@ $("#cpu").checked=WEB.get("cpu",false);$("#cpu").onchange=e=>WEB.put("cpu",e.tar
 }
 /* ---------- 複製給 AI 找種子：AI 只找種子，使用者把種子和位置填回網頁，再選遺物、排路線 ---------- */
 {
-const ZIP="https://github.com/chu0406/nightcast/archive/refs/heads/main.zip",POOL={小壺普通:"小壺",小壺深夜:"小壺深夜",收藏家新:"新",收藏家舊:"舊",收藏家深夜:"收藏家深夜"};
+const ZIP="https://github.com/chu0406/nightcast/archive/refs/heads/main.zip",POOL={小壺普通:"小壺",小壺深夜:"小壺深夜",收藏家新:"新",收藏家舊:"舊",收藏家深夜:"收藏家深夜",小壺普通舊:"小壺舊",小壺深夜舊:"小壺深夜舊",收藏家深夜舊:"收藏家深夜舊"};
 const stop=()=>source().startsWith("小壺")?"停在小壺商品列表":"停在收藏家看板";      // 和上方欄位的選項同一個寫法
 /* 指令直接寫在提示詞裡，AI 不用讀 AGENTS.md，比較省額度。改了 cli.py scan 的參數，這裡也要跟著改 */
 function prompt(relics){const demo=WEB.isDemo(source(),relics),stock=demo?0:Math.round(+$("#stock").value),odd=!demo&&$("#odd").checked,name=SRC.find(x=>x[0]===source())[1].replace("（至 1.02）","");
   const cmd=["python3 cli.py",...(demo||D.flip===141&&D.jar===69?[]:[`--flip ${D.flip} --jar ${D.jar}`]),"scan work/遺物.txt --minutes 0.8",...(odd?["--window 0 9000"]:[]),...(stock>0?[`--stock ${stock}`]:[])].join(" ");
   return SAY(["請解壓縮我上傳的 ZIP，在雲端環境實際執行裡面的 cli.py，幫我找《黑夜君臨》的種子。不用讀 AGENTS.md 和原始碼，照下面做就好。不能執行就直接說，不要自己推算。","",
-    `1. 在 cli.py 所在的資料夾建立 work 資料夾，把下面內容存成 work/遺物.txt。這是我照順序買到的 ${relics.length} 顆「${name}」（${source()==="收藏家舊"?"有":"沒有"}「至 1.02」小字）：`,"```",`池: ${POOL[source()]}`,
+    `1. 在 cli.py 所在的資料夾建立 work 資料夾，把下面內容存成 work/遺物.txt。這是我照順序買到的 ${relics.length} 顆「${name}」（${isOld(source())?"有":"沒有"}「至 1.02」小字）：`,"```",`池: ${POOL[source()]}`,
     ...relics.map(r=>[r.color,...r.affixes.filter(Boolean).map(short)].join(" | ")),"```","",
     "2. 執行：","```",cmd,"```","結束代碼是 3，代表時間到還沒找完：再執行同一行，會接著算，一直重複到印出種子，或說沒有找到。其他錯誤就把訊息告訴我。","",
     "3. 找到後只要照這個格式回答，不用找目標遺物，也不用排路線：","種子：0x________","位置：____（用印出的「關掉抽獎結果後的位置」，不是第一顆的位置）",stop(),"",
