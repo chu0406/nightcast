@@ -11,7 +11,7 @@ HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "跑輪"
 LOG, CONF = os.path.join(HERE, "紀錄.txt"), os.path.join(HERE, "設定.json")
 BUNDLE = "org.streetpea.chiaking"
 KEY_3 = 20                          # chiaki-ng 預設：數字 3 ＝ R1
-HOLD, GAP = 800, 150                # 毫秒
+HOLD, GAP = 600, 100                # 毫秒
 HELP = (("✕ 確認", "Return"), ("○ 返回", "Delete"), ("□ 喜愛", "\\"), ("△", "C"),
         ("R1 下一頁", "3"), ("L1 上一頁", "2"), ("打開地圖", "T"), ("麥克風", "⌘M"))     # chiaki-ng 的預設按鍵
 FW = "/System/Library/Frameworks/"
