@@ -36,7 +36,7 @@ t2s = OpenCC("t2s").convert
 used = {c for f in (ROOT / "ui.html", WEB / "api.js", WEB / "photo.js", WEB / "extra.js", WEB / "extra.html", WEB / "cam.js", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
 CN = {c: t2s(c) for c in sorted(used) if t2s(c) != c}
 b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
-data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"],
+data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"], "rules": cli.rules(),
         "fold": {chr(a): chr(b) for a, b in ocr.FOLD.items()}, "alias": ocr.ALIAS, "renamed": ocr.RENAMED, "cn": CN, "words": WORDS, "wasm": b64("scan.wasm"), "tools": b64("tools.wasm")}
 (DOCS / "engine.js").write_text("/* 由 web/build.py 產生，原始碼在 core/ 與 web/，GPL-3.0-only */\nconst ENGINE = " + json.dumps(data, ensure_ascii=False, indent=0) + ";\n", "utf-8")
 

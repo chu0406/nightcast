@@ -478,7 +478,7 @@ async function locate(q) {
 
 /* ---------- 和 app.py 的 api() 相同的入口 ---------- */
 const API = {
-  init: () => ({names: ENGINE.normal, fold: ENGINE.fold, alias: ENGINE.alias, deep: ENGINE.deep, strong: ENGINE.strong, curses: ENGINE.curses, wish: get("wish", null), history: get("history", []), users: users(), flip: flip(), jar: jar(), ocr: true, draft: get("draft", {id: 0, source: null, relics: []}), session: get("session", null), start: lastStart()}),
+  init: () => ({names: ENGINE.normal, fold: ENGINE.fold, alias: ENGINE.alias, deep: ENGINE.deep, strong: ENGINE.strong, curses: ENGINE.curses, rules: ENGINE.rules, wish: get("wish", null), history: get("history", []), users: users(), flip: flip(), jar: jar(), ocr: true, draft: get("draft", {id: 0, source: null, relics: []}), session: get("session", null), start: lastStart()}),
   state: () => ({...state, user: me, draft: get("draft", {id: 0}).id}),
   draft: q => { const d = get("draft", {id: 0, source: null, relics: []}); if (q.relics) { Object.assign(d, {id: d.id + 1, relics: q.relics.slice(0, 20), source: q.source}); put("draft", d) } return d },
   "scan/start": scanStart, "scan/stop": () => { if (job) job.stop = true; return {} },
