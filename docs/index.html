@@ -76,6 +76,7 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 @media (max-width:480px){.bar{gap:3px}.steps{gap:0}.steps button{padding:7px;gap:6px}.nav{padding:7px 9px}}@media (max-width:360px){.steps button{padding:7px 4px}.nav{padding:7px 6px}}:lang(zh-Hans) body{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--bg:#131419;--card:#1d1f26;--soft:#252831;--fg:#e9e9ec;--mut:#9ca0ab;--line:#353844;--acc:#7b93ff;--on:#10121a;--warn:#f3a45c;--bad:#ff7b72;--ok:#5fd39a;--old:#f3a45c;
  --r:#ff6369;--b:#5eb1ff;--y:#f0b429;--g:#4cc38a}
 a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;height:150px;display:block;margin:6px 0 8px}
+footer{text-align:center}#log[open]{display:flex;flex-direction:column;max-height:80vh}#log>div:first-of-type{overflow:auto}#log h2{outline:0}#log h3{font-size:15px;margin:12px 0 4px}#log ul{margin:0;padding-left:20px}#log li{margin:5px 0}
 .steps span{white-space:nowrap}
 </style></head><body>
 <header><div class="wrap">
@@ -131,8 +132,10 @@ a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);bo
  <div class="card"><h2>關於</h2><p class="mut small" style="margin:0">Nightcast 網頁版。全部在你的瀏覽器裡計算，不上傳，也不讀寫遊戲；清單和進度只存在這個瀏覽器。原始碼：<a href="https://github.com/chu0406/nightcast">GitHub</a>，GPL-3.0。想法受 Smillick 的 <a href="https://github.com/Smiunion/Omnitreign">Omnitreign</a> 啟發，發布前已取得他的同意；詞條資料來自 <a href="https://github.com/ip1259/elden-ring-nightreign-legal-relic-generator">ip1259</a>。玩家自製的非官方工具，與 FromSoftware、Bandai Namco、Sony 無關。</p></div>
  <div class="card" id="quitcard"><button id="quit">結束程式</button></div>
 </section>
+<footer class="mut small">最近更新：2027/1/1・<button class="link" id="logopen">更新日誌</button></footer>
 </main></div>
-<script src="engine.js?v=7e832a1f"></script>
+<dialog id="log" aria-labelledby="logtitle"><h2 id="logtitle" tabindex="-1" autofocus>更新日誌</h2><div><h3>2027/1/1</h3><ul><li>選遺物時，一格可以放好幾個詞條，抽到任一個就算符合。遊戲裡不會同時出現的組合會提醒。</li><li>用顯示卡找種子變快了，在 M3 Mac 上實測約快 3 倍，其他裝置不一定。</li><li>購買步驟會標明普通或深夜、新池或舊池。輪到買目標時，畫面最上方會提醒「下一抽就是目標遺物」。</li></ul><h3>2026/12/31</h3><ul><li><b class="warn">要重新操作：</b>以前排好的路線不會自動更新，要到「選遺物」重新按一次「排路線」。</li><li>小壺也能長按 R1 連續翻頁跑輪，路線的步驟通常更少，也更省暗痕。</li><li>路線最後一步只買目標那 1 顆。</li><li>可以拍照或選照片輸入遺物。用電腦時，也能掃 QR code 改用手機拍。</li><li>手機找種子太慢時，可以把遺物複製給 AI 算，再把種子和位置填回來。</li><li>修正用顯示卡找種子時，少數情況會找不到正確的種子。</li><li>修正兩格詞條的條件重疊時，會漏列部分遺物。</li></ul><p class="mut small">更早的更新：<a href="https://github.com/chu0406/nightcast/releases" target="_blank" rel="noopener">GitHub</a></p></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="go" id="logclose">關閉</button></div></dialog>
+<script src="engine.js?v=080efba6"></script>
 <script src="api.js?v=5a9b1be5"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
@@ -479,6 +482,8 @@ $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.len
     el("div",{className:"row",style:"justify-content:flex-end;margin-top:12px"},el("button",{className:"go",textContent:"知道了",onclick:()=>d.close()})));
   d.onclose=()=>d.remove();document.body.append(d);d.showModal()});
 }
+/* ---------- 更新日誌：內容在 web/log.txt ---------- */
+$("#logopen").onclick=()=>$("#log").showModal();$("#logclose").onclick=()=>$("#log").close();
 /* ---------- 用手機拍：手機拍一張，這裡馬上跳出來並辨識。在手機上直接用「拍照／選照片」就好，所以不顯示 ---------- */
 {
 const btn=el("button",{id:"cam",textContent:"用手機拍"}),shot=el("img",{id:"shot",alt:"手機傳來的照片",hidden:true,style:"display:block;max-width:330px;width:100%;border-radius:8px;margin-bottom:12px"});

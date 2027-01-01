@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """產生網頁版，寫到 docs/（GitHub Pages 直接用這個資料夾）。需要：pip install ziglang opencc-python-reimplemented
 畫面直接取自 ui.html，只把 api() 換成 web/api.js（在瀏覽器裡計算），所以改了 ui.html 或 core/ 之後重跑一次就好。"""
-import base64, hashlib, json, re, subprocess, sys
+import base64, datetime, hashlib, html, json, re, subprocess, sys
 from pathlib import Path
 WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent
@@ -33,7 +33,7 @@ from opencc import OpenCC
 WORDS = [("ＨＰ", "血量"), ("ＦＰ", "专注值"), ("絕活", "绝招"), ("透過", "通过"), ("對著", "对着"), ("設定", "设置"), ("範例", "示例"), ("程式", "程序"), ("貼上", "粘贴"),
          ("儲存", "保存"), ("顯示卡", "显卡"), ("重新整理", "刷新"), ("資料", "数据"), ("連線", "连接"), ("紀錄", "记录"), ("螢幕", "屏幕"), ("原始碼", "源代码"), ("「", "“"), ("」", "”")]
 t2s = OpenCC("t2s").convert
-used = {c for f in (ROOT / "ui.html", WEB / "api.js", WEB / "photo.js", WEB / "extra.js", WEB / "extra.html", WEB / "cam.js", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
+used = {c for f in (ROOT / "ui.html", WEB / "api.js", WEB / "photo.js", WEB / "extra.js", WEB / "extra.html", WEB / "cam.js", WEB / "log.txt", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
 CN = {c: t2s(c) for c in sorted(used) if t2s(c) != c}
 b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
 data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"], "rules": cli.rules(),
@@ -61,6 +61,7 @@ swap("@media (prefers-color-scheme:dark){.tag.deep{border-color:#b79bf5;color:#b
 swap('data-tab="set">設定</button></div>', 'data-tab="set">設定</button><button class="nav" id="lang"></button></div>')
 swap("</style>\n<header>", "@media (max-width:480px){.bar{gap:3px}.steps{gap:0}.steps button{padding:7px;gap:6px}.nav{padding:7px 9px}}@media (max-width:360px){.steps button{padding:7px 4px}.nav{padding:7px 6px}}:lang(zh-Hans) body{font-family:system-ui,\"PingFang SC\",\"Microsoft YaHei\",sans-serif}:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;" + dark.strip() + "}\n"
      "a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;height:150px;display:block;margin:6px 0 8px}\n"
+     "footer{text-align:center}#log[open]{display:flex;flex-direction:column;max-height:80vh}#log>div:first-of-type{overflow:auto}#log h2{outline:0}#log h3{font-size:15px;margin:12px 0 4px}#log ul{margin:0;padding-left:20px}#log li{margin:5px 0}\n"
      ".steps span{white-space:nowrap}\n</style></head><body>\n<header>")
 swap('  <div class="row" id="photorow"', (WEB / "extra.html").read_text("utf-8") + '  <div class="row" id="photorow"')
 swap('<progress id="prog" max="100" value="0" hidden style="margin-top:12px"></progress></div>', '<progress id="prog" max="100" value="0" hidden style="margin-top:12px"></progress>\n'
@@ -75,6 +76,18 @@ i, j = page.index("async function api(path,body={}){"), page.index("/* 確認視
 page = page[:i] + "const api=(path,body={})=>WEB.api(path,body);\n" + page[j:]
 swap('const onPhone=!["127.0.0.1","localhost"].includes(location.hostname);', "const onPhone=true;   // 網頁版沒有「連接手機」和「結束程式」")
 swap('show(onPhone||!SES.seed?"seed"', 'show(!SES.seed?"seed"')
+# 頁尾：最近更新日期和更新日誌（web/log.txt）
+log = ""
+for l in (WEB / "log.txt").read_text("utf-8").splitlines():
+    if re.fullmatch(r"\d{4}/\d{1,2}/\d{1,2}", l):
+        log += ("</ul>" if log else "") + "<h3>%s</h3><ul>" % l
+    elif l[:2] in ("- ", "! "):
+        log += "<li>" + ('<b class="warn">要重新操作：</b>' if l[0] == "!" else "") + html.escape(l[2:]) + "</li>"
+    else:
+        assert not l or l[0] == "#", ("web/log.txt 看不懂這行", l)
+swap("</section>\n</main></div>", '</section>\n<footer class="mut small">最近更新：__DATE__・<button class="link" id="logopen">更新日誌</button></footer>\n</main></div>\n'
+     '<dialog id="log" aria-labelledby="logtitle"><h2 id="logtitle" tabindex="-1" autofocus>更新日誌</h2><div>' + log + '</ul><p class="mut small">更早的更新：<a href="https://github.com/chu0406/nightcast/releases" target="_blank" rel="noopener">GitHub</a></p></div>'
+     '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="go" id="logclose">關閉</button></div></dialog>')
 swap("找到種子了${", "找到種子了：${s.seed}${")
 i = page.rindex("(async()=>{for(const s of document")
 page = page[:i] + (WEB / "extra.js").read_text("utf-8") + (WEB / "cam.js").read_text("utf-8") + page[i:]
@@ -93,6 +106,11 @@ api = 'const OCR_VER = "%s", P2P_VER = "%s";\n' % (ver((WEB / "ocr.js").read_byt
 (DOCS / "api.js").write_text(api, "utf-8")
 (DOCS / "ocr" / "worker.js").write_bytes((WEB / "ocr.js").read_bytes())      # 同資料夾的模型檔不在這裡產生，來源見 NOTICE.md
 page = page[:i] + '<script src="engine.js?v=%s"></script>\n<script src="api.js?v=%s"></script>\n' % (ver((DOCS / "engine.js").read_bytes()), ver(api.encode())) + page[i:].rstrip() + "\n</body></html>\n"
-(DOCS / "index.html").write_text(page, "utf-8")
+# 內容和上次一樣就沿用原本的日期，有變才換成今天（台灣時間）
+now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+old = (DOCS / "index.html").read_text("utf-8")
+m = re.search(r"最近更新：(\d+/\d+/\d+)・", old)
+date = m[1] if m and old == page.replace("__DATE__", m[1]) else "%d/%d/%d" % (now.year, now.month, now.day)
+(DOCS / "index.html").write_text(page.replace("__DATE__", date), "utf-8")
 for n in ("index.html", "engine.js", "api.js"):
     print("docs/" + n, (DOCS / n).stat().st_size)
