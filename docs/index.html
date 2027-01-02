@@ -73,6 +73,8 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media (max-width:360px){.wrap{padding:0 10px}.bar{gap:2px}.steps{gap:0}.steps button{padding:7px 6px;gap:6px}.nav{padding:7px 9px}.card{padding:14px 13px}
  .relic{grid-template-columns:18px minmax(0,1fr) auto;gap:6px}.colors{gap:0}.colors button{width:27px}.tools{gap:2px}.tools button{padding:6px 7px}.src{grid-template-columns:minmax(0,1fr)}}
 @media (min-width:861px){.aff+.aff+.aff>.menu{left:auto;right:0}}
+/* 電腦版的路線清單固定在畫面上、自己捲動；--head 是上方標題列的高度 */
+@media (min-width:861px){.route .list{position:sticky;top:calc(var(--head,110px) + 20px);max-height:max(240px,calc(100vh - var(--head,110px) - 68px));overflow:auto;overscroll-behavior:contain}.route .card{margin-bottom:8px}main:has(>#run:not([hidden])){padding-bottom:12px}}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:20px 22px;max-width:min(440px,90vw)}dialog::backdrop{background:#0008}
 @media (max-width:480px){.bar{gap:3px}.steps{gap:0}.steps button{padding:7px;gap:6px}.nav{padding:7px 9px}}@media (max-width:360px){.steps button{padding:7px 4px}.nav{padding:7px 6px}}:lang(zh-Hans) body{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--bg:#131419;--card:#1d1f26;--soft:#252831;--fg:#e9e9ec;--mut:#9ca0ab;--line:#353844;--acc:#7b93ff;--on:#10121a;--warn:#f3a45c;--bad:#ff7b72;--ok:#5fd39a;--old:#f3a45c;
  --r:#ff6369;--b:#5eb1ff;--y:#f0b429;--g:#4cc38a}
@@ -137,8 +139,8 @@ footer{text-align:center}#log[open]{display:flex;flex-direction:column;max-heigh
 </section>
 <footer class="mut small">最近更新：2027/1/2・<button class="link" id="logopen">更新日誌</button></footer>
 </main></div>
-<dialog id="log" aria-labelledby="logtitle"><h2 id="logtitle" tabindex="-1" autofocus>更新日誌</h2><div><h3>2027/1/2</h3><ul><li>「找種子」最上面可以打開教學影片，繁體連到 YouTube，簡體連到 B 站。</li><li>找種子時顯示卡被手機中斷（例如切換 App 或鎖螢幕），會自動重試，從中斷的地方接著找。連續中斷才改用處理器，不會再停在「發生錯誤」。</li><li>「設定」的商店前進量寫明怎麼數，商店沒有全部解鎖時可以照著算。</li></ul><h3>2027/1/1</h3><ul><li>舊池（有「至 1.02」小字）的小壺情景原石、小壺和收藏家的暗淡情景原石也能預測了。選遺物時會一起找，也能用來找種子。</li><li>找遺物和排路線時會顯示「搜尋中…」「排路線中…」，不會以為卡住了。</li><li>選遺物時，一格可以放好幾個詞條，抽到任一個就算符合。遊戲裡不會同時出現的組合會提醒。</li><li>用顯示卡找種子變快了，在 M3 Mac 上實測約快 3 倍，其他裝置不一定。</li><li>購買步驟會標明普通或深夜、新池或舊池。輪到買目標時，畫面最上方會提醒「下一抽就是目標遺物」。</li></ul><h3>2026/12/31</h3><ul><li><b class="warn">要重新操作：</b>以前排好的路線不會自動更新，要到「選遺物」重新按一次「排路線」。</li><li>小壺也能長按 R1 連續翻頁跑輪，路線的步驟通常更少，也更省暗痕。</li><li>路線最後一步只買目標那 1 顆。</li><li>可以拍照或選照片輸入遺物。用電腦時，也能掃 QR code 改用手機拍。</li><li>手機找種子太慢時，可以把遺物複製給 AI 算，再把種子和位置填回來。</li><li>修正用顯示卡找種子時，少數情況會找不到正確的種子。</li><li>修正兩格詞條的條件重疊時，會漏列部分遺物。</li></ul><p class="mut small">更早的更新：<a href="https://github.com/chu0406/nightcast/releases" target="_blank" rel="noopener">GitHub</a></p></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="go" id="logclose">關閉</button></div></dialog>
-<script src="engine.js?v=b1a6eecb"></script>
+<dialog id="log" aria-labelledby="logtitle"><h2 id="logtitle" tabindex="-1" autofocus>更新日誌</h2><div><h3>2027/1/2</h3><ul><li>用電腦跑路線時，左邊的路線清單可以單獨捲動，右邊目前步驟的說明會留在畫面上。</li><li>「找種子」最上面可以打開教學影片，繁體連到 YouTube，簡體連到 B 站。</li><li>找種子時顯示卡被手機中斷（例如切換 App 或鎖螢幕），會自動重試，從中斷的地方接著找。連續中斷才改用處理器，不會再停在「發生錯誤」。</li><li>「設定」的商店前進量寫明怎麼數，商店沒有全部解鎖時可以照著算。</li></ul><h3>2027/1/1</h3><ul><li>舊池（有「至 1.02」小字）的小壺情景原石、小壺和收藏家的暗淡情景原石也能預測了。選遺物時會一起找，也能用來找種子。</li><li>找遺物和排路線時會顯示「搜尋中…」「排路線中…」，不會以為卡住了。</li><li>選遺物時，一格可以放好幾個詞條，抽到任一個就算符合。遊戲裡不會同時出現的組合會提醒。</li><li>用顯示卡找種子變快了，在 M3 Mac 上實測約快 3 倍，其他裝置不一定。</li><li>購買步驟會標明普通或深夜、新池或舊池。輪到買目標時，畫面最上方會提醒「下一抽就是目標遺物」。</li></ul><h3>2026/12/31</h3><ul><li><b class="warn">要重新操作：</b>以前排好的路線不會自動更新，要到「選遺物」重新按一次「排路線」。</li><li>小壺也能長按 R1 連續翻頁跑輪，路線的步驟通常更少，也更省暗痕。</li><li>路線最後一步只買目標那 1 顆。</li><li>可以拍照或選照片輸入遺物。用電腦時，也能掃 QR code 改用手機拍。</li><li>手機找種子太慢時，可以把遺物複製給 AI 算，再把種子和位置填回來。</li><li>修正用顯示卡找種子時，少數情況會找不到正確的種子。</li><li>修正兩格詞條的條件重疊時，會漏列部分遺物。</li></ul><p class="mut small">更早的更新：<a href="https://github.com/chu0406/nightcast/releases" target="_blank" rel="noopener">GitHub</a></p></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="go" id="logclose">關閉</button></div></dialog>
+<script src="engine.js?v=5b238cc5"></script>
 <script src="api.js?v=58820596"></script>
 <script>
 const $=s=>document.querySelector(s),TOKEN="__TOKEN__",COLORS=["紅","藍","黃","綠"];
@@ -380,7 +382,7 @@ function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:
   return [h(s.final&&s.n<2?"買 ":"一次買 ",b(s.n+" 顆"),marks(s.source),el("span",{style:"display:inline-block",textContent:"「"+what.replace("（至 1.02）","")+"」"})),el("p",{},`${shop[0].startsWith("小壺")?"在小壺第 1 頁":"在收藏家看板第 1 頁"}，${shop[2].split("，")[0].replace("建議用這個：","").replace(/一顆$/,"")}一顆。`,isOld(s.source)?el("span",{className:"oldnote",textContent:"選名稱旁有「至 1.02」小字的。"}):"選名稱旁沒有小字的。"),...(s.final&&s.n>1?[el("p",{},"最後一顆（第 ",b(s.n)," 顆）就是目標，要一次買齊，不能分開買。")]:[])]}
 function drawRun(){const box=$("#run"),r=SES.route;
   if(!r){box.replaceChildren(el("div",{className:"card"},el("p",{className:"mut",textContent:"還沒有路線。到「選遺物」勾選想拿的，再按「排路線」。"}),el("button",{className:"go",textContent:"去選遺物",onclick:()=>show("pick")})));return}
-  const at=SES.at||0,s=r.steps[at],list=el("div",{className:"card list",style:"padding:10px"});let g=-1;
+  const at=SES.at||0,s=r.steps[at],was=box.querySelector(".list"),list=el("div",{className:"card list",style:"padding:10px",at,route:r});let g=-1;
   r.steps.forEach((x,i)=>{if(x.goal!==g){g=x.goal;list.append(el("div",{className:"g",textContent:r.goals.length>1?`第 ${g+1} 顆：${goalName(r.goals[g].text)}`:`目標：${goalName(r.goals[g].text)}`}))}
     list.append(el("button",{className:i===at?"on":i<at?"done":"",onclick:async()=>{if(i<at||await ask("要直接跳到這一步嗎？中間的步驟都做完了才可以。"))go(i)}},el("i",{textContent:i<at?"✓":i===at?"▸":""}),el("span",{className:x.final?"star":"",textContent:brief(x)})))});
   const card=el("div",{className:"card now"+(s?.final?" goalnow":"")});
@@ -390,7 +392,10 @@ function drawRun(){const box=$("#run"),r=SES.route;
       el("div",{className:"row"},el("button",{className:"go big",id:"next",textContent:buy?s.final?"拿到了，關掉結果":"一樣，關掉結果":"做完了，下一步",onclick:()=>go(at+1)}),buy?el("button",{className:"big",textContent:"不一樣",onclick:()=>{FIX=!FIX;drawRun()}}):null,at?el("button",{textContent:"上一步",onclick:()=>go(at-1)}):null),
       at===0&&el("p",{className:"mut small",textContent:`全程${[r.loops&&`收藏家 ${num(r.loops)} 輪、`,r.spins&&`小壺 ${num(r.spins)} 輪、`].filter(Boolean).join("")||" "}${num(r.murk)} 暗痕${r.sigil?`、${r.sigil} 王證`:"，不用王證"}。途中不要出擊、休眠、關遊戲，也不要多買或多翻。`}),
       buy&&FIX&&fixBox(s)].filter(Boolean))}
-  box.replaceChildren(el("div",{className:"route"},list,card))}
+  /* 重畫時清單留在原本捲到的地方；換了一步才把目前這步捲到看得見 */
+  const y=was?.route===r?was.scrollTop:0,same=was?.route===r&&was.at===at;box.replaceChildren(el("div",{className:"route"},list,card));list.scrollTop=y;
+  const on=list.querySelector(".on");if(on&&!same&&(on.offsetTop<list.scrollTop+40||on.offsetTop+on.offsetHeight>list.scrollTop+list.clientHeight-40))list.scrollTop=on.offsetTop-list.clientHeight/3}
+new ResizeObserver(()=>document.documentElement.style.setProperty("--head",$("header").offsetHeight+"px")).observe($("header"));
 const go=act(async i=>{const r=SES.route,s=r.steps[i-1],fin=i>=r.steps.length;FIX=false;const pos=i?s.final?s.next:s.after:r.from,jar=i?s.final?s.in_jar:s.type==="jar"||s.type==="spin"||s.type==="buy"&&s.source.startsWith("小壺"):r.in_jar??SES.in_jar;
   await setSes({...SES,pos,in_jar:!!jar,at:i},true);HITS=null;drawRun();if(!fin)$("#next")?.focus({preventScroll:true})});
 function fixBox(s){const wrap=el("div"),F=rows(wrap,()=>s.source),out=el("div"),stat=el("span",{className:"mut"}),n=Math.min(s.n,3);F.fill([],n);
