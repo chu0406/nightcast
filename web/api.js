@@ -4,7 +4,7 @@
 const WEB = (() => {
 const COLORS = ["紅", "藍", "黃", "綠"], SOURCES = ["小壺普通", "小壺深夜", "收藏家新", "收藏家舊", "收藏家深夜", "小壺普通舊", "小壺深夜舊", "收藏家深夜舊"], SPACE = 2 ** 32, STEP = 4096;
 const num = n => Math.round(n).toLocaleString("zh-TW"), hex = x => "0x" + (x >>> 0).toString(16).toUpperCase().padStart(8, "0");
-let slowGPU = false, gpuNote = "還沒試過，按「開始找種子」時會測";
+let slowGPU = false, gpuCut = false, gpuNote = "還沒試過，按「開始找種子」時會測";
 
 /* ---------- 引擎：同一份 WebAssembly，主畫面用來核對，Worker 用來掃描 ---------- */
 const LOAD = `async function load(bytes){let out="";const dec=new TextDecoder("utf-8");let X;
@@ -147,14 +147,14 @@ async function gpu(P) {
     const pipe = await D.createComputePipelineAsync({layout: "auto", compute: {module: mod, entryPoint: "main"}});
     return [pipe, D.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [u, cb, n, h].map((buffer, binding) => ({binding, resource: {buffer}}))})] };
   const plain = await make(WGSL), fast = fastOK ? await make(fastWGSL(P)).catch(e => { console.warn(e); return null }) : null;
-  const lag = (P.tot >> 2) + 2, api = {dead: false, fast: !!fast, size: 0, close: () => D.destroy()}; D.lost.then(() => api.dead = true);
+  const lag = (P.tot >> 2) + 2, api = {dead: false, fast: !!fast, size: 0, close: () => D.destroy()}, gone = D.lost.then(() => { api.dead = true; throw new Error("顯示卡中斷") }); gone.catch(() => {});
   /* size：同時開幾個執行緒，0＝用原本的寫法 */
   api.run = async (seed, count, lo, hi) => {
     const size = fast ? Math.min(api.size, Math.ceil(count / 64) * 64) : 0, [pipe, bind] = size ? fast : plain;
     D.queue.writeBuffer(u, 0, new Uint32Array([seed, lo, hi, P.nc, lag, ((hi + P.tot) >> 2) + lag + 1, size, count])); D.queue.writeBuffer(n, 0, new Uint32Array([0]));
     const e = D.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups((size || count) / 64); p.end();
     e.copyBufferToBuffer(n, 0, rd, 0, 4); e.copyBufferToBuffer(h, 0, rd, 4, 8 * KEEP); D.queue.submit([e.finish()]);
-    await rd.mapAsync(GPUMapMode.READ); const v = new Uint32Array(rd.getMappedRange().slice(0)); rd.unmap(); if (api.dead) throw new Error("顯示卡中斷");
+    await Promise.race([rd.mapAsync(GPUMapMode.READ), gone]); const v = new Uint32Array(rd.getMappedRange().slice(0)); rd.unmap(); if (api.dead) throw new Error("顯示卡中斷");
     if (v[0] > KEEP) {      /* 記不下：丟掉的可能就是正確答案，所以切成兩半重算。先切種子，剩 64 個就切位置 */
       const half = Math.ceil(count / 128) * 64, mid = Math.floor((lo + hi) / 2); if (count <= 64 && lo >= hi) throw new Error("候選太多");
       return count > 64 ? [...await api.run(seed, half, lo, hi), ...await api.run(seed + half, count - half, lo, hi)] : [...await api.run(seed, count, lo, mid), ...await api.run(seed, count, mid + 1, hi)] }
@@ -186,6 +186,14 @@ function plan(odd, useGPU, few, stock) {
   if (useGPU) return [...seg(HOT, [0, reach], a), ...(reach < far ? seg(HOT, [reach - 10, far], more) : []), ...seg(REST, [0, far], b)];
   const usual = seg(HOT, [4500, 5000], a), low = few ? Math.min(4510, reach) : 4510, front = seg(HOT, [0, low], a + "，前面的起點");
   return [...(few ? [...front, ...usual] : [...usual, ...front]), ...(low < 4510 ? seg(HOT, [low - 10, 4510], more) : []), ...seg(HOT, [4990, far], more), ...seg(REST, [0, far], b)];
+}
+
+/* 顯示卡找過前 done 個之後改用處理器：兩種順序不同，所以從處理器的清單 segs 扣掉顯示卡的清單 G 已經找過的（種子和起點範圍都涵蓋才算），不重找也不漏 */
+function cut(segs, G, done) {
+  const did = []; for (const q of G) { const n = Math.min(done, q.b - q.a); if (n <= 0) break; did.push({a: q.a, b: q.a + n, w: q.w}); done -= n }
+  return segs.flatMap(s => { let left = [s];
+    for (const d of did) if (d.w[0] <= s.w[0] && d.w[1] >= s.w[1] && d.a < s.b && d.b > s.a) left = left.flatMap(x => [{...x, b: Math.min(x.b, d.a)}, {...x, a: Math.max(x.a, d.b)}].filter(y => y.b > y.a));
+    return left });
 }
 
 /* ---------- 存在這個瀏覽器裡的資料 ---------- */
@@ -221,35 +229,53 @@ async function scanStart(q) {
 async function scan(J, source, text, odd, few, stock) {
   const kind = SOURCES.indexOf(source), cpuOnly = get("cpu", false), useGPU = !cpuOnly && !slowGPU && await gpuCheck();     /* 要在 prep 之前：它會載入範例 */
   const P = await prep(kind, text); if (P.bits < 44) throw new Error("線索太少，會出現很多個假種子，請再多抽幾顆");
-  const g = useGPU ? await gpu(P).catch(() => null) : null, segs = plan(odd, !!g, few, stock), total = segs.reduce((x, y) => x + y.b - y.a, 0), key = JSON.stringify(["順序3", source, text, odd, !!g, few, stock]);
-  const saved = get("progress", {}); let done = saved.key === key ? saved.done : 0, next = done, hit = null, kept = 0, how = "顯示卡", lock = null; const n0 = done, open = new Set, t0 = performance.now();
-  try { lock = await navigator.wakeLock?.request("screen") } catch {}
+  let g = useGPU ? await gpu(P).catch(() => null) : null; const onGPU = !!g, key = JSON.stringify(["順序4", source, text, odd, few, stock]), saved = get("progress", {}), old = saved.key === key ? saved : {};
+  /* 進度分開記：gpu＝顯示卡找到哪，cpu＝扣掉顯示卡找過的之後，處理器找到哪 */
+  const all = plan(odd, onGPU, few, stock), segs = onGPU ? all : cut(all, plan(odd, true, few, stock), old.gpu || 0), total = segs.reduce((x, y) => x + y.b - y.a, 0), cutOff = {};
+  for (const [L, k] of [[all, 1], [segs, -1]]) for (const q of L) cutOff[q.name] = (cutOff[q.name] || 0) + k * (q.b - q.a);
+  let done = (onGPU ? old.gpu : old.cpu) || 0, next = done, hit = null, kept = 0, how = "顯示卡", lock = null, t0 = performance.now(), awayAt = -1e9; const open = new Set;
+  const keep = () => put("progress", onGPU ? {key, gpu: done} : {key, gpu: old.gpu || 0, cpu: done});
+  /* 切走畫面或鎖螢幕時，瀏覽器會收回螢幕常亮，回來要重新要；手機也可能中斷顯示卡，所以記下時間 */
+  const relock = async () => { try { lock = await navigator.wakeLock?.request("screen") } catch {} }, seen = () => { awayAt = performance.now(); if (!document.hidden) relock() };
+  document.addEventListener("visibilitychange", seen);
+  await relock();
   const at = x => { for (const q of segs) { if (x < q.b - q.a) return {q, a: q.a + x, left: q.b - q.a - x}; x -= q.b - q.a } };
   /* 畫面顯示的是「這一段」的進度：同名的連續幾塊算一段 */
-  const stage = () => { const name = at(Math.min(done, total - 1)).q.name; let a = 0, x = 0, b = 0; for (const q of segs) { x += q.b - q.a; if (q.name === name) b = x; else if (!b) a = x } return {phase: `${name}（${how}每秒 ${num(J.sp / 1e4)} 萬個）`, percent: +((done - a) / (b - a) * 100).toFixed(1), eta: Math.round((b - done) / J.sp)} };
+  const stage = () => { const name = at(Math.min(done, total - 1)).q.name; let a = 0, x = 0, b = 0; for (const q of segs) { x += q.b - q.a; if (q.name === name) b = x; else if (!b) a = x } return {phase: `${name}（${how}每秒 ${num(J.sp / 1e4)} 萬個）`, percent: +((done - a + cutOff[name]) / (b - a + cutOff[name]) * 100).toFixed(1), eta: Math.round((b - done) / J.sp)} };
   const take = n => { if (J.stop || hit || next >= total) return null; const {q, a, left} = at(next), c = Math.min(n, left), id = next; next += c; open.add(id); return {id, a, n: c, lo: q.w[0], hi: q.w[1]} };
   const give = async (w, hits) => {
     for (const [seed, pos] of hits) { const v = await verify(seed, pos); if (v && !hit) hit = {seed, first: pos, after: pos + v.n} }
     open.delete(w.id); done = Math.min(next, ...open); J.n += w.n; J.el = (performance.now() - t0) / 1000; J.sp = J.n / J.el;
     if (!hit && !J.stop) state = {status: "running", ...stage(), scanned: J.scanned};
-    if (performance.now() - kept > 2000) { kept = performance.now(); put("progress", {key, done}) } };
+    if (performance.now() - kept > 2000) { kept = performance.now(); keep() } };
   try {
     if (g) {
       /* 有些電腦的顯示卡比處理器還慢：先量處理器一個核心的速度，跑幾秒後比一比 */
       const E = await main, t1 = performance.now(); E.X.scan(0, 8192, 0, 5000); E.take(); const cpu = 8192 / (performance.now() - t1) * 1000 * Math.max(1, (navigator.hardwareConcurrency || 4) * .7);
-      const T = tuner(); if (g.fast) g.size = T.next().value;
-      let n = 8192, w; while (w = take(g.fast && !g.size ? Math.max(4096, n / 4) : n)) { const t = performance.now(), h = await g.run(w.a, w.n, w.lo, w.hi), d = performance.now() - t; await give(w, h); if (d < 150 && n < 2097152) n *= 2; else if (d > 500 && n > 4096) n /= 2;
+      let T = tuner(), failedAt = -1e9; if (g.fast) g.size = T.next().value;
+      let n = 8192, w; while (w = take(g?.fast && !g.size ? Math.max(4096, n / 4) : n)) {
+        const t = performance.now(); let h;
+        try { if (!g) { g = await gpu(P); if (!g) throw new Error("找不到顯示卡"); T = tuner(); if (g.fast) g.size = T.next().value } h = await g.run(w.a, w.n, w.lo, w.hi) } catch (e) {
+          /* 顯示卡被中斷：這一批退回去重算，重新取得顯示卡再試。剛好切走畫面造成的不算失敗，等回到畫面再試；
+             不是的話先改用原本的寫法重試，一分鐘內又失敗才改用處理器，從同一個進度接下去 */
+          console.warn(e); open.delete(w.id); next = w.id; n = 8192; try { g?.close() } catch {} g = null; if (J.stop) break;
+          const now = performance.now(), away = document.hidden || awayAt > t || now - awayAt < 5000;
+          if (!away) { if (now - failedAt < 60000) { slowGPU = gpuCut = J.stop = J.swap = true; gpuNote = "連續中斷，已自動改用處理器。重新整理網頁會再試一次顯示卡"; break } failedAt = now; fastOK = false }
+          const s = stage(); state = {status: "running", ...s, phase: at(done).q.name + "（顯示卡被中斷，正在自動重試）", eta: s.eta || 0, scanned: J.scanned};
+          do await new Promise(ok => setTimeout(ok, 500)); while (document.hidden && !J.stop); if (!away) failedAt = performance.now(); t0 += performance.now() - t; continue }
+        const d = performance.now() - t; if (awayAt > t && d > 2000) { t0 += d; await give(w, h); continue }      /* 切走畫面時停住的時間不算，免得誤判顯示卡太慢 */
+        await give(w, h); if (d < 150 && n < 2097152) n *= 2; else if (d > 500 && n > 4096) n /= 2;
         if (g.fast && (d > 60 || n >= 2097152)) g.size = T.next(w.n / d).value;
-        if (J.el > 3 && J.sp < cpu && !hit) { slowGPU = J.stop = J.swap = true; gpuNote = `可以用，但比處理器慢（每秒 ${num(J.sp / 1e4)} 萬個，處理器估計 ${num(cpu / 1e4)} 萬個），已自動改用處理器` } } g.close();
+        if (J.el > 3 && J.sp < cpu && !hit) { slowGPU = J.stop = J.swap = true; gpuNote = `可以用，但比處理器慢（每秒 ${num(J.sp / 1e4)} 萬個，處理器估計 ${num(cpu / 1e4)} 萬個），已自動改用處理器` } } g?.close();
     } else {
-      const N = Math.max(1, navigator.hardwareConcurrency || 4); how = `處理器 ${N} 核心`; const url = URL.createObjectURL(new Blob([WORKER], {type: "text/javascript"}));
+      const N = Math.max(1, navigator.hardwareConcurrency || 4); how = (gpuCut ? "顯示卡中斷，改用" : "") + `處理器 ${N} 核心`; const url = URL.createObjectURL(new Blob([WORKER], {type: "text/javascript"}));
       await Promise.all(Array.from({length: N}, () => new Promise((ok, no) => { const w = new Worker(url); let cur;
         const nx = () => { cur = take(65536); if (cur) w.postMessage({a: cur.a, n: cur.n, lo: cur.lo, hi: cur.hi}); else { w.terminate(); ok() } };
         w.onerror = e => { w.terminate(); J.stop = true; no(new Error(e.message || "背景運算無法啟動")) };
         w.onmessage = async ({data: d}) => { if (d.err) { w.terminate(); J.stop = true; return no(new Error(d.err)) } if (!d.ready) await give(cur, d.hits); nx() };
         w.postMessage({bytes, text, kind}) }))); URL.revokeObjectURL(url);
     }
-  } finally { lock?.release?.().catch(() => {}); put("progress", {key, done}) }
+  } finally { lock?.release?.().catch(() => {}); document.removeEventListener("visibilitychange", seen); keep() }
   if (J.swap) return;
   if (hit) {
     const inJar = source.startsWith("小壺"), d = new Date, two = x => String(x).padStart(2, "0"), secs = J.el;
