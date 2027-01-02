@@ -34,7 +34,7 @@ from opencc import OpenCC
 WORDS = [("ＨＰ", "血量"), ("ＦＰ", "专注值"), ("絕活", "绝招"), ("透過", "通过"), ("對著", "对着"), ("設定", "设置"), ("範例", "示例"), ("程式", "程序"), ("貼上", "粘贴"),
          ("儲存", "保存"), ("顯示卡", "显卡"), ("重新整理", "刷新"), ("資料", "数据"), ("連線", "连接"), ("紀錄", "记录"), ("螢幕", "屏幕"), ("原始碼", "源代码"), ("「", "“"), ("」", "”")]
 t2s = OpenCC("t2s").convert
-used = set(UI) | {c for f in (WEB / "api.js", WEB / "photo.js", WEB / "extra.js", WEB / "extra.html", WEB / "cam.js", WEB / "log.txt", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
+used = set(UI) | {c for f in (WEB / "api.js", WEB / "photo.js", WEB / "extra.js", WEB / "extra.html", WEB / "letter.html", WEB / "cam.js", WEB / "log.txt", WEB / "build.py") for c in f.read_text("utf-8")} | {c for v in w.values() for n in v for c in n}
 CN = {c: t2s(c) for c in sorted(used) if t2s(c) != c}
 b64 = lambda n: base64.b64encode((OUT / n).read_bytes()).decode()
 data = {"normal": w["普通"], "deep": list(dict.fromkeys(w["深夜強詞條"] + w["深夜弱詞條"])), "strong": w["深夜強詞條"], "curses": w["深夜負面效果"], "rules": cli.rules(),
@@ -63,7 +63,8 @@ swap('data-tab="set">設定</button></div>', 'data-tab="set">設定</button><but
 swap("</style>\n<header>", "@media (max-width:480px){.bar{gap:3px}.steps{gap:0}.steps button{padding:7px;gap:6px}.nav{padding:7px 9px}}@media (max-width:360px){.steps button{padding:7px 4px}.nav{padding:7px 6px}}:lang(zh-Hans) body{font-family:system-ui,\"PingFang SC\",\"Microsoft YaHei\",sans-serif}:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;" + dark.strip() + "}\n"
      "a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;height:150px;display:block;margin:6px 0 8px}\n"
      "footer{text-align:center}#log[open]{display:flex;flex-direction:column;max-height:80vh}#log>div:first-of-type{overflow:auto}#log h2{outline:0}#log h3{font-size:15px;margin:12px 0 4px}#log ul{margin:0;padding-left:20px}#log li{margin:5px 0}\n"
-     "#video{margin:0 0 12px}#video .cn,:lang(zh-Hans) #video .tw{display:none}:lang(zh-Hans) #video .cn{display:inline}\n"
+     "#letter[open]{display:flex;flex-direction:column;max-height:92dvh}#letter>div:first-of-type{overflow:auto}#letter h2{outline:0;margin-bottom:14px}#letter p{margin:0 0 11px;line-height:1.65}#letter p:last-child{margin:0}@media (max-width:480px){#letter{max-width:94vw;padding:16px 18px}#letter h2{margin-bottom:10px}#letter p{font-size:14.5px;line-height:1.5}#letter p:not(:last-child){margin-bottom:8px}}\n"
+     "#video{margin:0 0 12px}.cn,:lang(zh-Hans) .tw{display:none}:lang(zh-Hans) .cn{display:inline}\n"
      ".steps span{white-space:nowrap}\n</style></head><body>\n<header>")
 # 教學影片：繁體連 YouTube，簡體連 B 站
 swap('<section id="seed">\n', '<section id="seed">\n <p id="video" class="small"><span class="mut">第一次用？</span><a class="tw" href="https://youtu.be/tT8dImlBqQQ" target="_blank" rel="noopener">看教學影片（YouTube）</a>'
@@ -92,7 +93,7 @@ for l in (WEB / "log.txt").read_text("utf-8").splitlines():
         assert not l or l[0] == "#", ("web/log.txt 看不懂這行", l)
 swap("</section>\n</main></div>", '</section>\n<footer class="mut small">最近更新：__DATE__・<button class="link" id="logopen">更新日誌</button></footer>\n</main></div>\n'
      '<dialog id="log" aria-labelledby="logtitle"><h2 id="logtitle" tabindex="-1" autofocus>更新日誌</h2><div>' + log + '</ul><p class="mut small">更早的更新：<a href="https://github.com/chu0406/nightcast/releases" target="_blank" rel="noopener">GitHub</a></p></div>'
-     '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="go" id="logclose">關閉</button></div></dialog>')
+     '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="go" id="logclose">關閉</button></div></dialog>\n' + (WEB / "letter.html").read_text("utf-8").rstrip())
 swap("找到種子了${", "找到種子了：${s.seed}${")
 i = page.rindex("(async()=>{for(const s of document")
 page = page[:i] + (WEB / "extra.js").read_text("utf-8") + (WEB / "cam.js").read_text("utf-8") + page[i:]

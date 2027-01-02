@@ -68,3 +68,9 @@ $("#aicopy").onclick=act(async()=>{const {relics,doubts}=R.check();if(relics.len
 }
 /* ---------- 更新日誌：內容在 web/log.txt ---------- */
 $("#logopen").onclick=()=>$("#log").showModal();$("#logclose").onclick=()=>$("#log").close();
+/* ---------- 作者的話：內容在 web/letter.html，只在台灣時間 2027/1/3～1/9 出現，關掉後同一個瀏覽器不再跳出 ---------- */
+{
+const d=$("#letter"),now=Date.now();
+d.onclose=()=>WEB.put("letter",1);$("#letterclose").onclick=()=>d.close();
+if(now>=Date.parse("2027-01-03T00:00+08:00")&&now<Date.parse("2027-01-10T00:00+08:00")&&!WEB.get("letter",0))d.showModal();
+}
