@@ -71,6 +71,8 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media (max-width:360px){.wrap{padding:0 10px}.bar{gap:2px}.steps{gap:0}.steps button{padding:7px 6px;gap:6px}.nav{padding:7px 9px}.card{padding:14px 13px}
  .relic{grid-template-columns:18px minmax(0,1fr) auto;gap:6px}.colors{gap:0}.colors button{width:27px}.tools{gap:2px}.tools button{padding:6px 7px}.src{grid-template-columns:minmax(0,1fr)}}
 @media (min-width:861px){.aff+.aff+.aff>.menu{left:auto;right:0}}
+/* 電腦版的路線清單固定在畫面上、自己捲動；--head 是上方標題列的高度 */
+@media (min-width:861px){.route .list{position:sticky;top:calc(var(--head,110px) + 20px);max-height:max(240px,calc(100vh - var(--head,110px) - 68px));overflow:auto;overscroll-behavior:contain}.route .card{margin-bottom:8px}main:has(>#run:not([hidden])){padding-bottom:12px}}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:20px 22px;max-width:min(440px,90vw)}dialog::backdrop{background:#0008}
 </style>
 <header><div class="wrap">
@@ -370,7 +372,7 @@ function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:
   await api("pager",{n:s.n});say(`已經把 ${num(s.n)} 輪帶入電腦上的小視窗，在那裡按「開始」。`,true)})}),el("span",{className:"mut small",textContent:"要先用 chiaki-ng 連上 PS5"}));
 /*}mac*/function drawRun(){const box=$("#run"),r=SES.route;
   if(!r){box.replaceChildren(el("div",{className:"card"},el("p",{className:"mut",textContent:"還沒有路線。到「選遺物」勾選想拿的，再按「排路線」。"}),el("button",{className:"go",textContent:"去選遺物",onclick:()=>show("pick")})));return}
-  const at=SES.at||0,s=r.steps[at],list=el("div",{className:"card list",style:"padding:10px"});let g=-1;
+  const at=SES.at||0,s=r.steps[at],was=box.querySelector(".list"),list=el("div",{className:"card list",style:"padding:10px",at,route:r});let g=-1;
   r.steps.forEach((x,i)=>{if(x.goal!==g){g=x.goal;list.append(el("div",{className:"g",textContent:r.goals.length>1?`第 ${g+1} 顆：${goalName(r.goals[g].text)}`:`目標：${goalName(r.goals[g].text)}`}))}
     list.append(el("button",{className:i===at?"on":i<at?"done":"",onclick:async()=>{if(i<at||await ask("要直接跳到這一步嗎？中間的步驟都做完了才可以。"))go(i)}},el("i",{textContent:i<at?"✓":i===at?"▸":""}),el("span",{className:x.final?"star":"",textContent:brief(x)})))});
   const card=el("div",{className:"card now"+(s?.final?" goalnow":"")});
@@ -380,7 +382,10 @@ function stepCard(s){const h=(...k)=>el("h1",{},...k),b=t=>el("em",{textContent:
       el("div",{className:"row"},el("button",{className:"go big",id:"next",textContent:buy?s.final?"拿到了，關掉結果":"一樣，關掉結果":"做完了，下一步",onclick:()=>go(at+1)}),buy?el("button",{className:"big",textContent:"不一樣",onclick:()=>{FIX=!FIX;drawRun()}}):null,at?el("button",{textContent:"上一步",onclick:()=>go(at-1)}):null),
       /*mac{*/pagerRow(s),/*}mac*/at===0&&el("p",{className:"mut small",textContent:`全程${[r.loops&&`收藏家 ${num(r.loops)} 輪、`,r.spins&&`小壺 ${num(r.spins)} 輪、`].filter(Boolean).join("")||" "}${num(r.murk)} 暗痕${r.sigil?`、${r.sigil} 王證`:"，不用王證"}。途中不要出擊、休眠、關遊戲，也不要多買或多翻。`}),
       buy&&FIX&&fixBox(s)].filter(Boolean))}
-  box.replaceChildren(el("div",{className:"route"},list,card))}
+  /* 重畫時清單留在原本捲到的地方；換了一步才把目前這步捲到看得見 */
+  const y=was?.route===r?was.scrollTop:0,same=was?.route===r&&was.at===at;box.replaceChildren(el("div",{className:"route"},list,card));list.scrollTop=y;
+  const on=list.querySelector(".on");if(on&&!same&&(on.offsetTop<list.scrollTop+40||on.offsetTop+on.offsetHeight>list.scrollTop+list.clientHeight-40))list.scrollTop=on.offsetTop-list.clientHeight/3}
+new ResizeObserver(()=>document.documentElement.style.setProperty("--head",$("header").offsetHeight+"px")).observe($("header"));
 const go=act(async i=>{const r=SES.route,s=r.steps[i-1],fin=i>=r.steps.length;FIX=false;const pos=i?s.final?s.next:s.after:r.from,jar=i?s.final?s.in_jar:s.type==="jar"||s.type==="spin"||s.type==="buy"&&s.source.startsWith("小壺"):r.in_jar??SES.in_jar;
   await setSes({...SES,pos,in_jar:!!jar,at:i},true);HITS=null;drawRun();if(!fin)$("#next")?.focus({preventScroll:true})});
 function fixBox(s){const wrap=el("div"),F=rows(wrap,()=>s.source),out=el("div"),stat=el("span",{className:"mut"}),n=Math.min(s.n,3);F.fill([],n);
