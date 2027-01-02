@@ -63,7 +63,11 @@ swap('data-tab="set">設定</button></div>', 'data-tab="set">設定</button><but
 swap("</style>\n<header>", "@media (max-width:480px){.bar{gap:3px}.steps{gap:0}.steps button{padding:7px;gap:6px}.nav{padding:7px 9px}}@media (max-width:360px){.steps button{padding:7px 4px}.nav{padding:7px 6px}}:lang(zh-Hans) body{font-family:system-ui,\"PingFang SC\",\"Microsoft YaHei\",sans-serif}:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;" + dark.strip() + "}\n"
      "a{color:var(--acc)}textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%;height:150px;display:block;margin:6px 0 8px}\n"
      "footer{text-align:center}#log[open]{display:flex;flex-direction:column;max-height:80vh}#log>div:first-of-type{overflow:auto}#log h2{outline:0}#log h3{font-size:15px;margin:12px 0 4px}#log ul{margin:0;padding-left:20px}#log li{margin:5px 0}\n"
+     "#video{margin:0 0 12px}#video .cn,:lang(zh-Hans) #video .tw{display:none}:lang(zh-Hans) #video .cn{display:inline}\n"
      ".steps span{white-space:nowrap}\n</style></head><body>\n<header>")
+# 教學影片：繁體連 YouTube，簡體連 B 站
+swap('<section id="seed">\n', '<section id="seed">\n <p id="video" class="small"><span class="mut">第一次用？</span><a class="tw" href="https://youtu.be/tT8dImlBqQQ" target="_blank" rel="noopener">看教學影片（YouTube）</a>'
+     '<a class="cn" href="https://www.bilibili.com/video/BV1Ta2ezVEvr/" target="_blank" rel="noopener">看教學影片（B 站）</a></p>\n')
 swap('  <div class="row" id="photorow"', (WEB / "extra.html").read_text("utf-8") + '  <div class="row" id="photorow"')
 swap('<progress id="prog" max="100" value="0" hidden style="margin-top:12px"></progress></div>', '<progress id="prog" max="100" value="0" hidden style="margin-top:12px"></progress>\n'
      '  <div class="row small" style="margin-top:10px;gap:4px"><span class="mut">跑太慢？</span><button class="link" id="aicopy">複製遺物給 AI 找種子</button></div></div>')
